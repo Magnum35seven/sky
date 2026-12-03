@@ -33,7 +33,7 @@ i{font-style:normal;font-size:12px;padding:1px 7px;border-radius:9px;border:1px 
 <div class="row"><span><button id="cmp" class="chip">🧭 Compass</button> <button id="arb" class="chip">📷 AR</button></span><small id="hint">Top = North · tap an object</small></div>
 <div id="det" class="card"></div></section>
 <section id="v-sats" hidden><input id="q" placeholder="Search name, NORAD ID, purpose or country"><div id="satl"></div></section>
-<section id="v-air" hidden><input id="qa" placeholder="Search callsign, aircraft type or registration"><div id="airl"></div></section>
+<section id="v-air" hidden><div class="row" style="margin:4px 0 6px"><input id="qa" style="margin:0" placeholder="Search callsign, aircraft type or registration"><button id="airrf" class="btn" style="margin:0;white-space:nowrap">↻ Scan now</button></div><div id="airl"></div></section>
 <section id="v-pl" hidden><div id="pl"></div></section>
 <section id="v-me" hidden><div id="me"></div></section>
 <section id="v-set" hidden>
@@ -57,7 +57,7 @@ i{font-style:normal;font-size:12px;padding:1px 7px;border-radius:9px;border:1px 
 const $=s=>document.querySelector(s),D=Math.PI/180,ls=(k,d)=>localStorage.getItem(k)??d,fm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
 dir=a=>['N','NE','E','SE','S','SW','W','NW'][Math.round(a/45)%8];
 const S={lat:null,lon:null,alt:0,suburb:'',locSrc:'',group:ls('group','visual'),minEl:+ls('minEl',0),litOnly:ls('lit','0')=='1',manual:ls('manual','0')=='1',
-sats:[],up:[],sel:null,layers:Object.assign({sat:1,pl:1,met:1,air:1},(()=>{try{return JSON.parse(ls('layers','{}'))}catch{return{}}})()),air:[],airUp:[],airT:0,airMsg:'',acr:+ls('acr',100),info:{},infoP:{},rot:0,hd:null,ori:null,fov:+ls('fov',70),ar:0,off:+ls('off',0),compass:false,tab:'sky',pass:{},rs:{t:0},hits:[],track:[],pl:[],rad:[],tleT:0,tleMsg:''};
+sats:[],up:[],sel:null,layers:Object.assign({sat:1,pl:1,met:1,air:1},(()=>{try{return JSON.parse(ls('layers','{}'))}catch{return{}}})()),air:[],airUp:[],airRaw:0,airSrc:'',airT:0,airMsg:'',acr:+ls('acr',150),info:{},infoP:{},rot:0,hd:null,ori:null,fov:+ls('fov',70),ar:0,off:+ls('off',0),compass:false,tab:'sky',pass:{},rs:{t:0},hits:[],track:[],pl:[],rad:[],tleT:0,tleMsg:''};
 if(ls('lat',null)!==null){S.lat=+ls('lat');S.lon=+ls('lon')}
 const BODIES=['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune'],
 SYM={Sun:'☉',Moon:'☾',Mercury:'☿',Venus:'♀',Mars:'♂',Jupiter:'♃',Saturn:'♄',Uranus:'⛢',Neptune:'♆'},
@@ -70,7 +70,7 @@ const M=[['Quadrantids',1,4,7,8,110,230,49,41,.5,'2003 EH1'],['Lyrids',4,22,8,8,
 ['S. Taurids',11,5,38,27,5,52,13,27,10,'2P/Encke'],['N. Taurids',11,12,23,28,5,58,22,29,10,'2P/Encke'],
 ['Leonids',11,17,11,13,15,152,22,71,1.2,'55P/Tempel–Tuttle'],['Geminids',12,14,10,6,150,112,33,35,2.5,'3200 Phaethon'],
 ['Ursids',12,22,5,4,10,217,76,33,1.2,'8P/Tuttle']];
-let O;const setObs=()=>{O=new Astronomy.Observer(S.lat,S.lon,S.alt*1000)};
+let O;const setObs=()=>{if(S.lat!=null&&S.lon!=null)O=new Astronomy.Observer(S.lat,S.lon,S.alt*1000)};
 const og=()=>({longitude:S.lon*D,latitude:S.lat*D,height:S.alt});
 function hor(b,d){const e=Astronomy.Equator(b,d,O,true,true),h=Astronomy.Horizon(d,O,e.ra,e.dec,'normal');return{az:h.azimuth,alt:h.altitude}}
 function sunVec(d){const v=Astronomy.GeoVector('Sun',d,true);return[v.x,v.y,v.z].map(a=>a*149597870.7)}
@@ -110,7 +110,7 @@ function onCoords(lat,lon,altKm,src){
  S.lat=lat;S.lon=lon;S.alt=altKm||0;S.locSrc=src;
  localStorage.lat=S.lat;localStorage.lon=S.lon;
  setObs();locInfo(src);
- if(changed){lookupSuburb(lat,lon);if(S.layers.air)airFetch()}
+ if(changed){lookupSuburb(lat,lon);if(S.layers.air)airFetch(true)}
  tick();
 }
 function locate(){if(S.manual||!navigator.geolocation)return;
@@ -139,7 +139,7 @@ function tick(){
  if(S.layers.air)airUpdate(d,o);else S.airUp=[];
  S.rad=meteors(d);S.track=[];
  if(S.sel&&S.sel.r)for(let t=0;t<=900;t+=15){const dd=new Date(+d+t*1e3),l=look(S.sel,dd,satellite.gstime(dd),o,null);if(l)S.track.push(l)}
- $('#st').textContent=`${S.sunAlt>0?'Day':S.sunAlt>-6?'Civil twilight':S.sunAlt>-18?'Twilight':'Night'} · ${S.up.length} sats up${S.layers.air?' · ✈ '+S.airUp.length+(S.airMsg?' '+S.airMsg:''):''} · ${fm(d)}`;
+ $('#st').textContent=`${S.sunAlt>0?'Day':S.sunAlt>-6?'Civil twilight':S.sunAlt>-18?'Twilight':'Night'} · ${S.up.length} sats up${S.layers.air?' · ✈ '+S.airUp.length+(S.airMsg?' ('+S.airMsg+')':''):''} · ${fm(d)}`;
  render()}
 // ---------- sky chart ----------
 function draw(){
@@ -202,12 +202,12 @@ function satList(){const q=$('#q').value.toLowerCase(),rows=S.up.filter(s=>s.l.e
  $('#satl').innerHTML=`<div class="dim li">${rows.length} shown · ${S.up.length} above horizon · ${S.sats.length} loaded${S.sats.length?'':' — no orbital data yet (needs internet once)'}${!rows.length&&S.up.length?'<br>Hidden by the minimum-elevation or “sunlit only” filter in Settings.':''}</div>`+rows.slice(0,150).map(s=>`<div class="li row" data-id="${s.id}"><span><b>${s.n}</b><br><small>${s.l.alt.toFixed(0)} km · ${s.l.rng.toFixed(0)} km away${hint(s.n)?' · '+hint(s.n).p:''}</small></span><span style="text-align:right">${stat(s.l)}<br><small>Az ${s.l.az.toFixed(0)}° ${dir(s.l.az)} · El ${s.l.el.toFixed(0)}°</small></span></div>`).join('')}
 $('#satl').onclick=e=>{const r=e.target.closest('[data-id]');if(!r)return;S.sel=S.sats.find(s=>s.id==r.dataset.id);go('sky')};
 $('#airl').onclick=e=>{const r=e.target.closest('[data-hex]');if(!r)return;S.sel=S.air.find(a=>a.hex==r.dataset.hex);go('sky')};
-function planets(){const d=S.now;if(Date.now()-S.rs.t>3e5){S.rs={t:Date.now()};for(const b of BODIES){try{const r=Astronomy.SearchRiseSet(b,O,1,d,2),s=Astronomy.SearchRiseSet(b,O,-1,d,2);S.rs[b]={r:r&&r.date,s:s&&s.date}}catch{S.rs[b]={}}}}
- $('#pl').innerHTML=S.pl.map(p=>{let mag='';try{mag=Astronomy.Illumination(p.b,d).mag.toFixed(1)}catch{}
+function planets(){const d=S.now||new Date();if(!O)return;if(Date.now()-S.rs.t>3e5){S.rs={t:Date.now()};for(const b of BODIES){try{const r=Astronomy.SearchRiseSet(b,O,1,d,2),s=Astronomy.SearchRiseSet(b,O,-1,d,2);S.rs[b]={r:r&&r.date,s:s&&s.date}}catch{S.rs[b]={}}}}
+ $('#pl').innerHTML=(S.pl||[]).map(p=>{let mag='';try{mag=Astronomy.Illumination(p.b,d).mag.toFixed(1)}catch{}
  const st=p.alt<=0?'<i class="d">Below horizon</i>':p.b=='Sun'||p.b=='Moon'||S.dark?'<i class="g">Up</i>':'<i class="y">Up · sky bright</i>',rs=S.rs[p.b]||{};
  return`<div class="card" data-b="${p.b}"><div class="row"><b style="color:${COL[p.b]}">${SYM[p.b]} ${p.b}</b>${st}</div><small>Az ${p.az.toFixed(0)}° ${dir(p.az)} · Alt ${p.alt.toFixed(1)}° · mag ${mag}<br>Rise ${rs.r?fm(rs.r):'—'} · Set ${rs.s?fm(rs.s):'—'}</small></div>`}).join('')}
 $('#pl').onclick=e=>{const r=e.target.closest('[data-b]');if(r){S.sel={b:r.dataset.b};go('sky')}};
-function meteorView(){const mo=S.pl[1],il=Astronomy.Illumination('Moon',S.now).phase_fraction,bright=il>.5&&mo.alt>0;
+function meteorView(){const d=S.now||new Date();if(!O||!S.pl.length)return;const mo=S.pl[1],il=Astronomy.Illumination('Moon',d).phase_fraction,bright=il>.5&&mo.alt>0;
  const act=S.rad.filter(m=>m.act).sort((a,b)=>b.est-a.est),nxt=S.rad.filter(m=>!m.act).sort((a,b)=>a.nx-b.nx).slice(0,5);
  const card=m=>`<div class="card" data-m="${m.n}"><div class="row"><b>${m.n}</b>${m.act?(m.alt>0?'<i class="g">Radiant up</i>':'<i class="d">Radiant below horizon</i>'):'<i class="d">Inactive</i>'}</div>
  <small>${m.act?`Est. <b>~${m.est.toFixed(0)}/hr</b> here now (peak ZHR ${m.zhr}) · radiant Alt ${m.alt.toFixed(0)}° ${dir(m.az)}<br>`:''}Peak ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m.pm-1]} ${m.pd} (${m.dp<0?'in '+(-m.dp).toFixed(0)+' d':m.dp<1?'today':m.dp.toFixed(0)+' d ago'}) · ${m.v} km/s · ${m.par}</small></div>`;
@@ -216,8 +216,8 @@ function meteorView(){const mo=S.pl[1],il=Astronomy.Illumination('Moon',S.now).p
  <h4 style="margin:12px 2px 0">Coming up</h4>${nxt.map(card).join('')}
  <small class="dim">Rates are modelled from IMO-style peak/ZHR data (offline) — not live observations. Actual counts depend on sky darkness.</small>`}
 $('#me').onclick=e=>{const r=e.target.closest('[data-m]');if(r&&S.rad.find(m=>m.n==r.dataset.m&&m.act&&m.alt>0)){S.sel={m:r.dataset.m};go('sky')}};
-function render(){if(S.lat==null)return;({sky(){draw();detail()},sats:satList,air:airList,pl:planets,me:meteorView}[S.tab]||(()=>{}))()}
-function go(t){S.tab=t;document.querySelectorAll('section').forEach(s=>s.hidden=s.id!='v-'+t);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t==='air'&&!S.layers.air){S.layers.air=1;localStorage.layers=JSON.stringify(S.layers);lyrBar();airCtl()}render()}
+function render(){({sky(){draw();detail()},sats:satList,air:airList,pl:planets,me:meteorView}[S.tab]||(()=>{}))()}
+function go(t){S.tab=t;document.querySelectorAll('section').forEach(s=>s.hidden=s.id!='v-'+t);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t==='air'){if(!S.layers.air){S.layers.air=1;localStorage.layers=JSON.stringify(S.layers);lyrBar()}airCtl()}render()}
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 $('#q').oninput=render;
 $('#qa').oninput=render;
@@ -277,74 +277,63 @@ $('#arc').addEventListener('click',e=>{const b=e.target.getBoundingClientRect(),
  for(const q of S.arHits||[]){const d=Math.hypot(q.x-mx,q.y-my);if(d<bd){bd=d;best=q.o}}S.sel=best;S.arT=0});
 // ---------- aircraft (free ADS-B community feeds, no key) + layer toggles ----------
 const FT=.0003048,KT=.514444,LY=[['sat','🛰 Sats'],['pl','🪐 Planets'],['met','☄️ Meteors'],['air','✈️ Aircraft']],
-ACEP=['https://api.adsb.lol/v2/point/{lat}/{lon}/{r}','https://api.adsb.one/v2/point/{lat}/{lon}/{r}'];
-let airTm;
+ACEP=['https://api.adsb.lol/v2/point/{lat}/{lon}/{r}','https://api.adsb.one/v2/point/{lat}/{lon}/{r}','https://api.airplanes.live/v2/point/{lat}/{lon}/{r}'];
+let airTm,airBusy=false;
 const isSel=o=>S.sel&&(o===S.sel||(o.hex&&S.sel.hex==o.hex));
 function lyrBar(){const b=LY.map(([k,t])=>`<button class="chip lyr${S.layers[k]?'':' off'}" data-l="${k}">${t}</button>`).join('');$('#lyr').innerHTML=b;$('#arlyr').innerHTML=b}
 document.addEventListener('click',e=>{const b=e.target.closest('.lyr');if(!b)return;const k=b.dataset.l;S.layers[k]=S.layers[k]?0:1;localStorage.layers=JSON.stringify(S.layers);lyrBar();if(k=='air')airCtl();else render()});
-function airCtl(){clearInterval(airTm);if(S.layers.air){airFetch();airTm=setInterval(airFetch,10000)}else{S.air=[];S.airUp=[];S.airMsg='';render()}}
-async function airFetch(){
- if(!S.layers.air||S.lat==null||document.hidden)return;let ok=false;
- for(const u of ACEP){try{const r=await fetch(u.replace('{lat}',S.lat.toFixed(3)).replace('{lon}',S.lon.toFixed(3)).replace('{r}',Math.min(250,S.acr)),{cache:'no-store'});if(!r.ok)continue;
-  const j=await r.json(),L=j.ac||j.aircraft||[];
-  S.air=L.filter(a=>a.lat!=null&&a.lon!=null&&typeof(a.alt_geom??a.alt_baro)==='number').map(a=>({ac:1,hex:a.hex,cs:(a.flight||'').trim()||a.r||a.hex,reg:a.r,type:a.t,alt:a.alt_geom??a.alt_baro,gs:a.gs||0,trk:a.track||0,vr:a.baro_rate||a.geom_rate||0,lat0:a.lat,lon0:a.lon,t0:Date.now()-(a.seen_pos||0)*1e3,sq:a.squawk}));
-  if(S.sel&&S.sel.ac)S.sel=S.air.find(a=>a.hex==S.sel.hex)||S.sel;
-  S.airT=Date.now();S.airMsg='';ok=true;break}catch{}}
- if(!ok)S.airMsg=navigator.onLine?'(feed blocked/unavailable)':'(offline)';
- if(O)airUpdate(new Date(),og());
- render()}
-function airUpdate(d,o){for(const a of S.air){const dt=Math.min(40,Math.max(0,(+d-a.t0)/1e3)),m=a.gs*KT*dt,tr=a.trk*D,lat=a.lat0+m*Math.cos(tr)/111320,lon=a.lon0+m*Math.sin(tr)/(111320*Math.cos(a.lat0*D)),
+function airCtl(){clearInterval(airTm);if(S.layers.air){airFetch(true);airTm=setInterval(()=>airFetch(false),10000)}else{S.air=[];S.airUp=[];S.airRaw=0;S.airSrc='';S.airMsg='';render()}}
+async function airFetch(force){
+ if(!S.layers.air||S.lat==null||(document.hidden&&!force)||airBusy)return;
+ airBusy=true;
+ const errors=[];
+ try{
+  const rNm=Math.min(250,Math.max(10,+S.acr||150));
+  for(const u of ACEP){
+   const host=new URL(u).hostname;
+   const url=u.replace('{lat}',S.lat.toFixed(3)).replace('{lon}',S.lon.toFixed(3)).replace('{r}',rNm);
+   try{
+    const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    const tid=ctrl?setTimeout(()=>ctrl.abort(),7000):0;
+    const resp=await fetch(url,{cache:'no-store',signal:ctrl?.signal});
+    if(tid)clearTimeout(tid);
+    if(!resp.ok){errors.push(`${host} HTTP ${resp.status}`);continue}
+    const j=await resp.json(),L=j.ac||j.aircraft||[];
+    S.airRaw=L.length;
+    S.air=L.filter(a=>a.lat!=null&&a.lon!=null&&typeof(a.alt_geom??a.alt_baro)==='number')
+     .map(a=>({ac:1,hex:a.hex||`${a.lat},${a.lon}`,cs:(a.flight||'').trim()||a.r||a.hex||'UNKNOWN',reg:a.r||'',type:a.t||'',alt:a.alt_geom??a.alt_baro,gs:a.gs||0,trk:a.track||0,vr:a.baro_rate||a.geom_rate||0,lat0:a.lat,lon0:a.lon,t0:Date.now()-(a.seen_pos||0)*1e3,sq:a.squawk}));
+    if(S.sel&&S.sel.ac)S.sel=S.air.find(a=>a.hex==S.sel.hex)||S.sel;
+    S.airSrc=host;S.airT=Date.now();S.airMsg='';
+    if(O)airUpdate(new Date(),og());
+    render();
+    return;
+   }catch(err){errors.push(`${host}: ${err?.name==='AbortError'?'timeout':(err?.message||'error')}`)}
+  }
+  S.airMsg=navigator.onLine?(errors.join(' · ')||'feed unavailable'):'offline';
+  if(O)airUpdate(new Date(),og());
+  render();
+ }finally{airBusy=false}
+}
+function airUpdate(d,o){if(!o)return;for(const a of S.air){const dt=Math.min(40,Math.max(0,(+d-a.t0)/1e3)),m=a.gs*KT*dt,tr=a.trk*D,lat=a.lat0+m*Math.cos(tr)/111320,lon=a.lon0+m*Math.sin(tr)/(111320*Math.cos(a.lat0*D)),
  la=satellite.ecfToLookAngles(o,satellite.geodeticToEcf({longitude:lon*D,latitude:lat*D,height:a.alt*FT}));a.az=la.azimuth/D;a.el=la.elevation/D;a.rng=la.rangeSat}
  S.airUp=S.air.filter(a=>a.el>0).sort((a,b)=>a.rng-b.rng)}
 function acHtml(a){const vr=a.vr>300?'↑ climbing':a.vr<-300?'↓ descending':'level',em=['7500','7600','7700'].includes(a.sq);
- return`<b>✈ ${a.cs}</b> <small>${a.type||''} ${a.reg||''}</small>${em?' <i class="y">squawk '+a.sq+'</i>':''}<br><small>Az ${a.az.toFixed(0)}° ${dir(a.az)} · El ${a.el.toFixed(0)}° · ${a.rng.toFixed(0)} km away<br>${Math.round(a.alt).toLocaleString()} ft · ${Math.round(a.gs)} kt · heading ${Math.round(a.trk)}° · ${vr}</small>`}
+ return`<b>✈ ${a.cs}</b> <small>${a.type||''} ${a.reg||''}</small>${em?' <i class="y">squawk '+a.sq+'</i>':''}<br><small>Az ${(a.az??0).toFixed(0)}° ${dir(a.az??0)} · El ${(a.el??0).toFixed(1)}° · ${(a.rng??0).toFixed(0)} km away<br>${Math.round(a.alt).toLocaleString()} ft · ${Math.round(a.gs)} kt · heading ${Math.round(a.trk)}° · ${vr}</small>`}
 function airList(){const q=$('#qa').value.toLowerCase(),rows=S.airUp.filter(a=>!q||a.cs.toLowerCase().includes(q)||(a.type||'').toLowerCase().includes(q)||(a.reg||'').toLowerCase().includes(q)).sort((a,b)=>b.el-a.el);
- $('#airl').innerHTML=`<div class="dim li">${S.layers.air?`${rows.length} above horizon · ${S.air.length} within ${S.acr} nm ${S.airT?'· updated '+fm(S.airT):''} ${S.airMsg}`:'Aircraft layer is off — switch on ✈️ Aircraft on the Sky tab.'}</div>`+
- rows.slice(0,100).map(a=>`<div class="li row" data-hex="${a.hex}"><span><b>${a.cs}</b><br><small>${a.type||'—'} · ${Math.round(a.alt).toLocaleString()} ft · ${Math.round(a.gs)} kt</small></span><span style="text-align:right"><small>Az ${a.az.toFixed(0)}° ${dir(a.az)} · El ${a.el.toFixed(0)}°<br>${a.rng.toFixed(0)} km away</small></span></div>`).join('')}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){airFetch();if(S.lat!=null)lookupSuburb(S.lat,S.lon)}});
+ const statusLine=!S.layers.air
+  ?'Aircraft layer is off — switch on ✈️ Aircraft on the Sky tab.'
+  :S.lat==null
+   ?'Waiting for location before scanning for aircraft.'
+   :S.airMsg
+    ?`Feed issue (${S.airMsg}) · ${S.airUp.length} above horizon from last cache${S.airT?' ('+fm(S.airT)+')':''}`
+    :`${rows.length} above horizon · ${S.air.length} tracked (${S.airRaw} raw from ${S.airSrc||'feed'}) within ${S.acr} nm${S.airT?' · '+fm(S.airT):''}`;
+ $('#airl').innerHTML=`<div class="dim li">${statusLine}</div>`+
+ rows.slice(0,100).map(a=>`<div class="li row" data-hex="${a.hex}"><span><b>${a.cs}</b><br><small>${a.type||'—'} · ${Math.round(a.alt).toLocaleString()} ft · ${Math.round(a.gs)} kt</small></span><span style="text-align:right"><small>Az ${(a.az??0).toFixed(0)}° ${dir(a.az??0)} · El ${(a.el??0).toFixed(0)}°<br>${(a.rng??0).toFixed(0)} km away</small></span></div>`).join('')}
+$('#airrf').onclick=()=>airFetch(true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.layers.air)airFetch(true);if(S.lat!=null)lookupSuburb(S.lat,S.lon)}});
 // ---------- who owns it & what is it for ----------
 const OWN={US:'United States',CIS:'Russia / ex-USSR',PRC:'China',JPN:'Japan',IND:'India',FR:'France',GER:'Germany',UK:'United Kingdom',ESA:'European Space Agency',EUME:'EUMETSAT (Europe)',ISS:'International (ISS partners)',ISRA:'Israel',IT:'Italy',SPN:'Spain',CA:'Canada',AUS:'Australia',BRAZ:'Brazil',ARGN:'Argentina',TURK:'Turkey',ROK:'South Korea',NKOR:'North Korea',IRAN:'Iran',UAE:'UAE',SAUD:'Saudi Arabia',INDO:'Indonesia',TWN:'Taiwan',THAI:'Thailand',SING:'Singapore',MALA:'Malaysia',NETH:'Netherlands',SWED:'Sweden',NOR:'Norway',POL:'Poland',UKR:'Ukraine',KAZ:'Kazakhstan',EGYP:'Egypt',MEX:'Mexico',LUXE:'Luxembourg',DEN:'Denmark',FIN:'Finland',SAFR:'South Africa',NIG:'Nigeria',ITSO:'Intelsat',SES:'SES (Luxembourg)',EUTE:'Eutelsat (France)',IRID:'Iridium (USA)',ORB:'ORBCOMM (USA)',GLOB:'Globalstar (USA)',O3B:'O3b / SES',INMA:'Inmarsat (UK)',AB:'Arab Satellite Org.',NATO:'NATO'},
 OPS={'+':'operational','-':'non-operational',P:'partially operational',B:'backup',S:'spare',X:'extended mission',D:'decayed','?':'status unknown'},TYP={PAY:'satellite','R/B':'rocket body',DEB:'debris',UNK:'unknown object'},
 HINTS=[[/\bISS\b|ZARYA|ZVEZDA|NAUKA/,'Space station','International'],[/^CSS|TIANHE|WENTIAN|MENGTIAN|TIANGONG|SHENZHOU|TIANZHOU/,'Space station / crew ship','China'],
 [/PROGRESS|SOYUZ/,'Crew / cargo ship','Russia'],[/DRAGON|CYGNUS|STARLINER/,'Crew / cargo ship','United States'],
-[/STARLINK/,'Broadband internet','United States (SpaceX)'],[/ONEWEB/,'Broadband internet','UK / international (Eutelsat OneWeb)'],[/IRIDIUM/,'Satellite phone & data','United States'],
-[/GLOBALSTAR/,'Satellite phone & data','United States'],[/ORBCOMM/,'IoT / messaging','United States'],[/NAVSTAR|\bGPS\b/,'Navigation (GPS)','United States'],[/GLONASS/,'Navigation (GLONASS)','Russia'],
-[/BEIDOU/,'Navigation (BeiDou)','China'],[/GALILEO|GSAT0/,'Navigation (Galileo)','Europe'],[/QZS/,'Navigation (regional)','Japan'],[/IRNSS|NAVIC/,'Navigation (regional)','India'],
-[/NOAA|GOES|DMSP|SUOMI|JPSS/,'Weather & climate','United States'],[/METOP|METEOSAT|\bMSG\b|\bMTG\b/,'Weather','Europe (EUMETSAT)'],[/FENGYUN|\bFY-/,'Weather','China'],
-[/HIMAWARI/,'Weather','Japan'],[/METEOR-M|ELEKTRO/,'Weather','Russia'],[/INSAT|KALPANA/,'Weather & communications','India'],
-[/^USA \d+|NROL|NOSS|LACROSSE|MENTOR|SBIRS|WGS/,'Military / intelligence (likely)','United States'],[/YAOGAN/,'Remote sensing / reconnaissance','China'],[/^COSMOS/,'Russian satellite (military or civil)','Russia'],
-[/GAOFEN|ZIYUAN|JILIN/,'Earth observation','China'],[/SHIJIAN|SJ-\d|SHIYAN/,'Technology test','China'],[/SENTINEL/,'Earth observation (Copernicus)','Europe'],
-[/LANDSAT|\bTERRA\b|\bAQUA\b|\bAURA\b/,'Earth observation','United States'],[/WORLDVIEW|SKYSAT|FLOCK|DOVE|PLANET|CAPELLA|ICEYE|SPIRE|LEMUR/,'Commercial imaging / data','Commercial'],
-[/PLEIADES|\bSPOT\b/,'Earth observation','France'],[/CARTOSAT|RESOURCESAT|RISAT/,'Earth observation','India'],[/RADARSAT/,'Radar Earth observation','Canada'],
-[/HST|HUBBLE|SWIFT|FERMI|CHANDRA|TESS|NUSTAR|NEOWISE|SPITZER/,'Space telescope / science','United States'],[/GAIA|XMM|INTEGRAL/,'Space science','Europe (ESA)'],
-[/TDRS/,'Satellite relay (NASA)','United States'],[/INTELSAT|\bSES-|EUTELSAT|ASTRA|ECHOSTAR|DIRECTV|VIASAT|TELSTAR|ANIK|ARABSAT|THURAYA|INMARSAT|SKYNET|AMOS|YAMAL|EXPRESS|GORIZONT|APSTAR|ASIASAT|CHINASAT|TIANLIAN|TIANTONG|JCSAT|SUPERBIRD|KOREASAT|HISPASAT|MEASAT|PAKSAT/,'Communications / broadcast (geostationary)',null],
-[/AMSAT|OSCAR|FUNCUBE|\bXW-|CAS-\d|\bIO-/,'Amateur radio',null],[/ R\/B|DEB\b/,'Rocket body / debris',null]];
-const hint=n=>{for(const[r,p,c]of HINTS)if(r.test(n))return{p,c};return null};
-async function satInfo(s){
- if(S.info[s.id]!==undefined||(S.infoP[s.id]&&Date.now()-S.infoP[s.id]<12e4))return;
- const k='sc_'+s.id;try{const c=JSON.parse(localStorage.getItem(k));if(c&&Date.now()-c.t<30*864e5){S.info[s.id]=c.d;return}}catch{}
- S.infoP[s.id]=Date.now();
- try{const r=await fetch(`https://celestrak.org/satcat/records.php?CATNR=${s.id}&FORMAT=JSON`);if(!r.ok)throw 0;const j=await r.json();
-  if(j&&j[0]){S.info[s.id]=j[0];try{localStorage.setItem(k,JSON.stringify({t:Date.now(),d:j[0]}))}catch{}}}catch{}}
-function infoHtml(s){const h=hint(s.n),i=S.info[s.id],own=i&&i.OWNER?(OWN[i.OWNER]||'owner code '+i.OWNER):null,country=own||(h&&h.c)||'unknown';
- let t=`🌍 <b>${country}</b>${own?'':(h&&h.c?' <small>(from name)</small>':'')} · 🎯 <b>${h?h.p:'purpose not recognised'}</b>`;
- if(i)t+=`<br><small>${TYP[i.OBJECT_TYPE]||i.OBJECT_TYPE||''} · ${OPS[i.OPS_STATUS_CODE]||''}${i.LAUNCH_DATE?' · launched '+i.LAUNCH_DATE:''}${i.PERIOD?' · '+(+i.PERIOD).toFixed(0)+' min orbit':''}</small>`;
- else t+=`<br><small>${S.infoP[s.id]?'Catalogue lookup unavailable (offline?) — ':''}purpose is inferred from the name.</small>`;
- return t}
-// ---------- settings ----------
-$('#grp').value=S.group;$('#mel').value=S.minEl;$('#lit').checked=S.litOnly;$('#off').value=S.off;$('#fov').value=S.fov;$('#acr').value=S.acr;$('#acr').onchange=e=>{S.acr=Math.min(250,Math.max(10,+e.target.value||100));localStorage.acr=S.acr;airFetch()};$('#fov').onchange=e=>{S.fov=Math.min(120,Math.max(30,+e.target.value||70));localStorage.fov=S.fov};
-$('#off').onchange=e=>{S.off=+e.target.value||0;localStorage.off=S.off};
-$('#grp').onchange=e=>{S.group=localStorage.group=e.target.value;loadTLE()};
-$('#mel').onchange=e=>{S.minEl=localStorage.minEl=+e.target.value||0};
-$('#lit').onchange=e=>{S.litOnly=e.target.checked;localStorage.lit=S.litOnly?1:0};
-$('#rf').onclick=()=>loadTLE(true);
-$('#ap').onclick=()=>{const a=parseFloat($('#mla').value),b=parseFloat($('#mlo').value);if(isNaN(a)||isNaN(b)||Math.abs(a)>90||Math.abs(b)>180)return alert('Enter valid coordinates');
- S.manual=true;localStorage.manual=1;onCoords(a,b,0,'manual')};
-$('#gps').onclick=()=>{S.manual=false;localStorage.manual=0;locate()};
-// ---------- start ----------
-if(S.lat!=null){onCoords(S.lat,S.lon,0,S.manual?'manual':'last known')}else locInfo('');
-lyrBar();airCtl();locate();loadTLE().then(()=>{tick();setInterval(tick,S.sats.length>1500?3000:1000)});
-addEventListener('resize',draw);
-if(ls('compass','1')=='1'){if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)addEventListener('click',()=>{if(!S.compass)setCompass(true)},{once:true,capture:true});else setCompass(true)}
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
-</script></body></html>
+[/STARLINK/,'Broadband internet','United States (SpaceX)'],[/ONEWEB/,'Broadband internet','UK / international (Eutelsat OneWeb)'],[/IRID
