@@ -41,6 +41,7 @@ i{font-style:normal;font-size:12px;padding:1px 7px;border-radius:9px;border:1px 
 <label>Minimum elevation (°) for list and chart<input id="mel" type="number" min="0" max="80"></label>
 <label>Compass offset (°) — add if north looks off<input id="off" type="number" min="-180" max="180"></label>
 <label>Aircraft search radius (nautical miles, max 250)<input id="acr" type="number" min="10" max="250"></label>
+<label>Aircraft feed URL template (optional proxy; supports {lat}, {lon}, {r})<input id="aep" placeholder="e.g. https://your-proxy.example/adsb?lat={lat}&lon={lon}&r={r}"></label>
 <label>AR camera field of view (°, long side of screen)<input id="fov" type="number" min="30" max="120"></label>
 <label><input id="lit" type="checkbox">Only show sunlit satellites</label>
 <div class="card"><b>Location</b><div id="locinfo" class="dim"></div>
@@ -57,7 +58,7 @@ i{font-style:normal;font-size:12px;padding:1px 7px;border-radius:9px;border:1px 
 const $=s=>document.querySelector(s),D=Math.PI/180,ls=(k,d)=>localStorage.getItem(k)??d,fm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
 dir=a=>['N','NE','E','SE','S','SW','W','NW'][Math.round(a/45)%8];
 const S={lat:null,lon:null,alt:0,suburb:'',locSrc:'',group:ls('group','visual'),minEl:+ls('minEl',0),litOnly:ls('lit','0')=='1',manual:ls('manual','0')=='1',
-sats:[],up:[],sel:null,layers:Object.assign({sat:1,pl:1,met:1,air:1},(()=>{try{return JSON.parse(ls('layers','{}'))}catch{return{}}})()),air:[],airUp:[],airRaw:0,airSrc:'',airT:0,airMsg:'',acr:+ls('acr',150),info:{},infoP:{},rot:0,hd:null,ori:null,fov:+ls('fov',70),ar:0,off:+ls('off',0),compass:false,tab:'sky',pass:{},rs:{t:0},hits:[],track:[],pl:[],rad:[],tleT:0,tleMsg:''};
+sats:[],up:[],sel:null,layers:Object.assign({sat:1,pl:1,met:1,air:1},(()=>{try{return JSON.parse(ls('layers','{}'))}catch{return{}}})()),air:[],airUp:[],airRaw:0,airSrc:'',airT:0,airMsg:'',acr:+ls('acr',150),aep:ls('aep',''),info:{},infoP:{},rot:0,hd:null,ori:null,fov:+ls('fov',70),ar:0,off:+ls('off',0),compass:false,tab:'sky',pass:{},rs:{t:0},hits:[],track:[],pl:[],rad:[],tleT:0,tleMsg:''};
 if(ls('lat',null)!==null&&!isNaN(+ls('lat'))&&!isNaN(+ls('lon'))){S.lat=+ls('lat');S.lon=+ls('lon')}
 const BODIES=['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune'],
 SYM={Sun:'☉',Moon:'☾',Mercury:'☿',Venus:'♀',Mars:'♂',Jupiter:'♃',Saturn:'♄',Uranus:'⛢',Neptune:'♆'},
@@ -291,9 +292,10 @@ function closeAR(){S.ar=0;$('#ar').hidden=true;if(S.stream)S.stream.getTracks().
 $('#arb').onclick=openAR;$('#arx').onclick=closeAR;
 $('#arc').addEventListener('click',e=>{const b=e.target.getBoundingClientRect(),mx=e.clientX-b.left,my=e.clientY-b.top;let best=null,bd=34;
  for(const q of S.arHits||[]){const d=Math.hypot(q.x-mx,q.y-my);if(d<bd){bd=d;best=q.o}}S.sel=best;S.arT=0});
-// ---------- aircraft (free ADS-B community feeds, no key) + layer toggles ----------
+// ---------- aircraft (custom proxy or ADS-B feeds) + layer toggles ----------
 const FT=.0003048,KT=.514444,LY=[['sat','🛰 Sats'],['pl','🪐 Planets'],['met','☄️ Meteors'],['air','✈️ Aircraft']],
-ACEP=['https://api.adsb.lol/v2/point/{lat}/{lon}/{r}','https://api.adsb.one/v2/point/{lat}/{lon}/{r}','https://api.airplanes.live/v2/point/{lat}/{lon}/{r}'];
+BASE_ACEP=['https://api.adsb.lol/v2/point/{lat}/{lon}/{r}','https://api.adsb.one/v2/point/{lat}/{lon}/{r}','https://api.airplanes.live/v2/point/{lat}/{lon}/{r}'];
+const getAirEndpoints=()=>S.aep.trim()?[S.aep.trim(),...BASE_ACEP]:BASE_ACEP;
 let airTm,airBusy=false;
 const isSel=o=>S.sel&&(o===S.sel||(o.hex&&S.sel.hex==o.hex));
 function lyrBar(){const b=LY.map(([k,t])=>`<button class="chip lyr${S.layers[k]?'':' off'}" data-l="${k}">${t}</button>`).join('');$('#lyr').innerHTML=b;$('#arlyr').innerHTML=b}
@@ -305,9 +307,9 @@ async function airFetch(force){
  const errors=[];
  try{
   const rNm=Math.min(250,Math.max(10,+S.acr||150));
-  for(const u of ACEP){
-   const host=new URL(u).hostname;
+  for(const u of getAirEndpoints()){
    const url=u.replace('{lat}',S.lat.toFixed(3)).replace('{lon}',S.lon.toFixed(3)).replace('{r}',rNm);
+   let host=url;try{host=new URL(url).hostname}catch{}
    try{
     const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
     const tid=ctrl?setTimeout(()=>ctrl.abort(),7000):0;
@@ -377,7 +379,10 @@ function infoHtml(s){const h=hint(s.n),i=S.info[s.id],own=i&&i.OWNER?(OWN[i.OWNE
  else t+=`<br><small>${S.infoP[s.id]?'Catalogue lookup unavailable (offline?) — ':''}purpose is inferred from the name.</small>`;
  return t}
 // ---------- settings ----------
-$('#grp').value=S.group;$('#mel').value=S.minEl;$('#lit').checked=S.litOnly;$('#off').value=S.off;$('#fov').value=S.fov;$('#acr').value=S.acr;$('#acr').onchange=e=>{S.acr=Math.min(250,Math.max(10,+e.target.value||150));localStorage.acr=S.acr;airFetch(true)};$('#fov').onchange=e=>{S.fov=Math.min(120,Math.max(30,+e.target.value||70));localStorage.fov=S.fov};
+$('#grp').value=S.group;$('#mel').value=S.minEl;$('#lit').checked=S.litOnly;$('#off').value=S.off;$('#fov').value=S.fov;$('#acr').value=S.acr;$('#aep').value=S.aep;
+$('#acr').onchange=e=>{S.acr=Math.min(250,Math.max(10,+e.target.value||150));localStorage.acr=S.acr;airFetch(true)};
+$('#aep').onchange=e=>{S.aep=e.target.value.trim();localStorage.aep=S.aep;airFetch(true)};
+$('#fov').onchange=e=>{S.fov=Math.min(120,Math.max(30,+e.target.value||70));localStorage.fov=S.fov};
 $('#off').onchange=e=>{S.off=+e.target.value||0;localStorage.off=S.off};
 $('#grp').onchange=e=>{S.group=localStorage.group=e.target.value;loadTLE()};
 $('#mel').onchange=e=>{S.minEl=localStorage.minEl=+e.target.value||0};
