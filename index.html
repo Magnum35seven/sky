@@ -58,7 +58,7 @@ const $=s=>document.querySelector(s),D=Math.PI/180,ls=(k,d)=>localStorage.getIte
 dir=a=>['N','NE','E','SE','S','SW','W','NW'][Math.round(a/45)%8];
 const S={lat:null,lon:null,alt:0,suburb:'',locSrc:'',group:ls('group','visual'),minEl:+ls('minEl',0),litOnly:ls('lit','0')=='1',manual:ls('manual','0')=='1',
 sats:[],up:[],sel:null,layers:Object.assign({sat:1,pl:1,met:1,air:1},(()=>{try{return JSON.parse(ls('layers','{}'))}catch{return{}}})()),air:[],airUp:[],airRaw:0,airSrc:'',airT:0,airMsg:'',acr:+ls('acr',150),info:{},infoP:{},rot:0,hd:null,ori:null,fov:+ls('fov',70),ar:0,off:+ls('off',0),compass:false,tab:'sky',pass:{},rs:{t:0},hits:[],track:[],pl:[],rad:[],tleT:0,tleMsg:''};
-if(ls('lat',null)!==null){S.lat=+ls('lat');S.lon=+ls('lon')}
+if(ls('lat',null)!==null&&!isNaN(+ls('lat'))&&!isNaN(+ls('lon'))){S.lat=+ls('lat');S.lon=+ls('lon')}
 const BODIES=['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune'],
 SYM={Sun:'☉',Moon:'☾',Mercury:'☿',Venus:'♀',Mars:'♂',Jupiter:'♃',Saturn:'♄',Uranus:'⛢',Neptune:'♆'},
 COL={Sun:'#ffd54a',Moon:'#e8e8e8',Mercury:'#b8b8b8',Venus:'#fff2c0',Mars:'#ff6a4d',Jupiter:'#ffc88a',Saturn:'#e6d08a',Uranus:'#8ee6e6',Neptune:'#6f8cff'};
@@ -70,16 +70,17 @@ const M=[['Quadrantids',1,4,7,8,110,230,49,41,.5,'2003 EH1'],['Lyrids',4,22,8,8,
 ['S. Taurids',11,5,38,27,5,52,13,27,10,'2P/Encke'],['N. Taurids',11,12,23,28,5,58,22,29,10,'2P/Encke'],
 ['Leonids',11,17,11,13,15,152,22,71,1.2,'55P/Tempel–Tuttle'],['Geminids',12,14,10,6,150,112,33,35,2.5,'3200 Phaethon'],
 ['Ursids',12,22,5,4,10,217,76,33,1.2,'8P/Tuttle']];
-let O;const setObs=()=>{if(S.lat!=null&&S.lon!=null)O=new Astronomy.Observer(S.lat,S.lon,S.alt*1000)};
+let O;const setObs=()=>{if(S.lat!=null&&S.lon!=null&&typeof Astronomy!=='undefined')O=new Astronomy.Observer(S.lat,S.lon,S.alt*1000)};
 const og=()=>({longitude:S.lon*D,latitude:S.lat*D,height:S.alt});
 function hor(b,d){const e=Astronomy.Equator(b,d,O,true,true),h=Astronomy.Horizon(d,O,e.ra,e.dec,'normal');return{az:h.azimuth,alt:h.altitude}}
 function sunVec(d){const v=Astronomy.GeoVector('Sun',d,true);return[v.x,v.y,v.z].map(a=>a*149597870.7)}
 function lit(p,sv){const m=Math.hypot(...sv),u=sv.map(a=>a/m),dt=p.x*u[0]+p.y*u[1]+p.z*u[2];if(dt>0)return true;return Math.hypot(p.x-dt*u[0],p.y-dt*u[1],p.z-dt*u[2])>6371}
-function look(s,d,g,o,sv){const pv=satellite.propagate(s.r,d);if(!pv.position)return null;const la=satellite.ecfToLookAngles(o,satellite.eciToEcf(pv.position,g)),p=pv.position,v=pv.velocity;
+function look(s,d,g,o,sv){if(typeof satellite==='undefined')return null;const pv=satellite.propagate(s.r,d);if(!pv.position)return null;const la=satellite.ecfToLookAngles(o,satellite.eciToEcf(pv.position,g)),p=pv.position,v=pv.velocity;
 return{az:la.azimuth/D,el:la.elevation/D,rng:la.rangeSat,alt:Math.hypot(p.x,p.y,p.z)-6371,v:Math.hypot(v.x,v.y,v.z),lit:sv?lit(p,sv):0}}
 const stat=l=>l.lit?(S.dark?'<i class="g">Visible</i>':'<i class="y">Sunlit · sky bright</i>'):'<i class="d">In Earth’s shadow</i>';
 // ---------- orbital data ----------
 async function loadTLE(force){
+ if(typeof satellite==='undefined'){$('#tleinfo').textContent='satellite.min.js failed to load.';return}
  const k='tle_'+S.group;let c=null;try{c=JSON.parse(localStorage.getItem(k))}catch{}
  let txt=null;S.tleMsg='';
  if(c&&!force&&Date.now()-c.t<6*36e5){txt=c.d;S.tleT=c.t}
@@ -108,16 +109,31 @@ async function lookupSuburb(lat,lon){
 function onCoords(lat,lon,altKm,src){
  const changed=S.lat==null||Math.abs(S.lat-lat)>0.002||Math.abs(S.lon-lon)>0.002;
  S.lat=lat;S.lon=lon;S.alt=altKm||0;S.locSrc=src;
- localStorage.lat=S.lat;localStorage.lon=S.lon;
+ try{localStorage.lat=S.lat;localStorage.lon=S.lon}catch{}
  setObs();locInfo(src);
  if(changed){lookupSuburb(lat,lon);if(S.layers.air)airFetch(true)}
  tick();
 }
-function locate(){if(S.manual||!navigator.geolocation)return;
- navigator.geolocation.watchPosition(p=>{if(S.manual)return;onCoords(p.coords.latitude,p.coords.longitude,(p.coords.altitude||0)/1000,'GPS')},
-  ()=>locInfo(S.lat==null?'unavailable':'last known'),{maximumAge:60000,timeout:20000})}
+let watchId=null,locTimer=null;
+function locate(){
+ if(S.manual)return;
+ if(!navigator.geolocation){locInfo('GPS unavailable — set manually in Settings');return}
+ clearTimeout(locTimer);
+ locTimer=setTimeout(()=>{if(S.lat==null)locInfo('GPS timed out — set manually in Settings')},9000);
+ const ok=p=>{clearTimeout(locTimer);if(S.manual)return;onCoords(p.coords.latitude,p.coords.longitude,(p.coords.altitude||0)/1000,'GPS')};
+ const err=e=>{clearTimeout(locTimer);locInfo(S.lat==null?(e&&e.code===1?'GPS denied — set in Settings':'GPS error — set in Settings'):'last known')};
+ navigator.geolocation.getCurrentPosition(ok,err,{enableHighAccuracy:false,maximumAge:120000,timeout:8000});
+ if(watchId!=null)navigator.geolocation.clearWatch(watchId);
+ watchId=navigator.geolocation.watchPosition(ok,err,{enableHighAccuracy:false,maximumAge:60000,timeout:20000});
+}
 function locInfo(w){
- if(S.lat==null){$('#locinfo').textContent='No location yet. Allow location access or enter manually.';$('#gpslbl').textContent='No GPS';return}
+ if(S.lat==null){
+  const msg=w||'Locating…';
+  $('#locinfo').textContent=msg;
+  $('#gpslbl').textContent=msg;
+  $('#st').textContent=msg;
+  return;
+ }
  const coord=`${S.lat.toFixed(4)}°, ${S.lon.toFixed(4)}°`;
  $('#locinfo').textContent=`${S.suburb?S.suburb+' · ':''}${coord}${w?' ('+w+')':''}`;
  $('#gpslbl').textContent=S.suburb?`${S.suburb} (${coord})`:coord;
@@ -132,8 +148,8 @@ function passes(s){const o=og(),t0=Date.now(),out=[];let c=null;
   else{c=null;if(out.length>=6)break}}
  return out.filter(p=>p.max>=10)}
 function tick(){
- if(S.lat==null||!O){$('#st').textContent='Waiting for location…';draw();return}
- const d=new Date(),g=satellite.gstime(d),o=og(),sv=sunVec(d);S.now=d;
+ if(S.lat==null||!O){locInfo(S.locSrc||'Locating…');draw();return}
+ const d=new Date(),g=typeof satellite!=='undefined'?satellite.gstime(d):0,o=og(),sv=sunVec(d);S.now=d;
  S.pl=BODIES.map(b=>({b,...hor(b,d)}));S.sunAlt=S.pl[0].alt;S.dark=S.sunAlt<-6;
  S.up=[];for(const s of S.sats){s.l=look(s,d,g,o,sv);if(s.l&&s.l.el>0)S.up.push(s)}
  if(S.layers.air)airUpdate(d,o);else S.airUp=[];
@@ -336,4 +352,44 @@ const OWN={US:'United States',CIS:'Russia / ex-USSR',PRC:'China',JPN:'Japan',IND
 OPS={'+':'operational','-':'non-operational',P:'partially operational',B:'backup',S:'spare',X:'extended mission',D:'decayed','?':'status unknown'},TYP={PAY:'satellite','R/B':'rocket body',DEB:'debris',UNK:'unknown object'},
 HINTS=[[/\bISS\b|ZARYA|ZVEZDA|NAUKA/,'Space station','International'],[/^CSS|TIANHE|WENTIAN|MENGTIAN|TIANGONG|SHENZHOU|TIANZHOU/,'Space station / crew ship','China'],
 [/PROGRESS|SOYUZ/,'Crew / cargo ship','Russia'],[/DRAGON|CYGNUS|STARLINER/,'Crew / cargo ship','United States'],
-[/STARLINK/,'Broadband internet','United States (SpaceX)'],[/ONEWEB/,'Broadband internet','UK / international (Eutelsat OneWeb)'],[/IRID
+[/STARLINK/,'Broadband internet','United States (SpaceX)'],[/ONEWEB/,'Broadband internet','UK / international (Eutelsat OneWeb)'],[/IRIDIUM/,'Satellite phone & data','United States'],
+[/GLOBALSTAR/,'Satellite phone & data','United States'],[/ORBCOMM/,'IoT / messaging','United States'],[/NAVSTAR|\bGPS\b/,'Navigation (GPS)','United States'],[/GLONASS/,'Navigation (GLONASS)','Russia'],
+[/BEIDOU/,'Navigation (BeiDou)','China'],[/GALILEO|GSAT0/,'Navigation (Galileo)','Europe'],[/QZS/,'Navigation (regional)','Japan'],[/IRNSS|NAVIC/,'Navigation (regional)','India'],
+[/NOAA|GOES|DMSP|SUOMI|JPSS/,'Weather & climate','United States'],[/METOP|METEOSAT|\bMSG\b|\bMTG\b/,'Weather','Europe (EUMETSAT)'],[/FENGYUN|\bFY-/,'Weather','China'],
+[/HIMAWARI/,'Weather','Japan'],[/METEOR-M|ELEKTRO/,'Weather','Russia'],[/INSAT|KALPANA/,'Weather & communications','India'],
+[/^USA \d+|NROL|NOSS|LACROSSE|MENTOR|SBIRS|WGS/,'Military / intelligence (likely)','United States'],[/YAOGAN/,'Remote sensing / reconnaissance','China'],[/^COSMOS/,'Russian satellite (military or civil)','Russia'],
+[/GAOFEN|ZIYUAN|JILIN/,'Earth observation','China'],[/SHIJIAN|SJ-\d|SHIYAN/,'Technology test','China'],[/SENTINEL/,'Earth observation (Copernicus)','Europe'],
+[/LANDSAT|\bTERRA\b|\bAQUA\b|\bAURA\b/,'Earth observation','United States'],[/WORLDVIEW|SKYSAT|FLOCK|DOVE|PLANET|CAPELLA|ICEYE|SPIRE|LEMUR/,'Commercial imaging / data','Commercial'],
+[/PLEIADES|\bSPOT\b/,'Earth observation','France'],[/CARTOSAT|RESOURCESAT|RISAT/,'Earth observation','India'],[/RADARSAT/,'Radar Earth observation','Canada'],
+[/HST|HUBBLE|SWIFT|FERMI|CHANDRA|TESS|NUSTAR|NEOWISE|SPITZER/,'Space telescope / science','United States'],[/GAIA|XMM|INTEGRAL/,'Space science','Europe (ESA)'],
+[/TDRS/,'Satellite relay (NASA)','United States'],[/INTELSAT|\bSES-|EUTELSAT|ASTRA|ECHOSTAR|DIRECTV|VIASAT|TELSTAR|ANIK|ARABSAT|THURAYA|INMARSAT|SKYNET|AMOS|YAMAL|EXPRESS|GORIZONT|APSTAR|ASIASAT|CHINASAT|TIANLIAN|TIANTONG|JCSAT|SUPERBIRD|KOREASAT|HISPASAT|MEASAT|PAKSAT/,'Communications / broadcast (geostationary)',null],
+[/AMSAT|OSCAR|FUNCUBE|\bXW-|CAS-\d|\bIO-/,'Amateur radio',null],[/ R\/B|DEB\b/,'Rocket body / debris',null]];
+const hint=n=>{for(const[r,p,c]of HINTS)if(r.test(n))return{p,c};return null};
+async function satInfo(s){
+ if(S.info[s.id]!==undefined||(S.infoP[s.id]&&Date.now()-S.infoP[s.id]<12e4))return;
+ const k='sc_'+s.id;try{const c=JSON.parse(localStorage.getItem(k));if(c&&Date.now()-c.t<30*864e5){S.info[s.id]=c.d;return}}catch{}
+ S.infoP[s.id]=Date.now();
+ try{const r=await fetch(`https://celestrak.org/satcat/records.php?CATNR=${s.id}&FORMAT=JSON`);if(!r.ok)throw 0;const j=await r.json();
+  if(j&&j[0]){S.info[s.id]=j[0];try{localStorage.setItem(k,JSON.stringify({t:Date.now(),d:j[0]}))}catch{}}}catch{}}
+function infoHtml(s){const h=hint(s.n),i=S.info[s.id],own=i&&i.OWNER?(OWN[i.OWNER]||'owner code '+i.OWNER):null,country=own||(h&&h.c)||'unknown';
+ let t=`🌍 <b>${country}</b>${own?'':(h&&h.c?' <small>(from name)</small>':'')} · 🎯 <b>${h?h.p:'purpose not recognised'}</b>`;
+ if(i)t+=`<br><small>${TYP[i.OBJECT_TYPE]||i.OBJECT_TYPE||''} · ${OPS[i.OPS_STATUS_CODE]||''}${i.LAUNCH_DATE?' · launched '+i.LAUNCH_DATE:''}${i.PERIOD?' · '+(+i.PERIOD).toFixed(0)+' min orbit':''}</small>`;
+ else t+=`<br><small>${S.infoP[s.id]?'Catalogue lookup unavailable (offline?) — ':''}purpose is inferred from the name.</small>`;
+ return t}
+// ---------- settings ----------
+$('#grp').value=S.group;$('#mel').value=S.minEl;$('#lit').checked=S.litOnly;$('#off').value=S.off;$('#fov').value=S.fov;$('#acr').value=S.acr;$('#acr').onchange=e=>{S.acr=Math.min(250,Math.max(10,+e.target.value||150));localStorage.acr=S.acr;airFetch(true)};$('#fov').onchange=e=>{S.fov=Math.min(120,Math.max(30,+e.target.value||70));localStorage.fov=S.fov};
+$('#off').onchange=e=>{S.off=+e.target.value||0;localStorage.off=S.off};
+$('#grp').onchange=e=>{S.group=localStorage.group=e.target.value;loadTLE()};
+$('#mel').onchange=e=>{S.minEl=localStorage.minEl=+e.target.value||0};
+$('#lit').onchange=e=>{S.litOnly=e.target.checked;localStorage.lit=S.litOnly?1:0};
+$('#rf').onclick=()=>loadTLE(true);
+$('#ap').onclick=()=>{const a=parseFloat($('#mla').value),b=parseFloat($('#mlo').value);if(isNaN(a)||isNaN(b)||Math.abs(a)>90||Math.abs(b)>180)return alert('Enter valid coordinates');
+ S.manual=true;localStorage.manual=1;onCoords(a,b,0,'manual')};
+$('#gps').onclick=()=>{S.manual=false;localStorage.manual=0;locate()};
+// ---------- start ----------
+if(S.lat!=null){onCoords(S.lat,S.lon,0,S.manual?'manual':'last known')}else locInfo('Locating…');
+lyrBar();airCtl();locate();loadTLE().then(()=>{tick();setInterval(tick,S.sats.length>1500?3000:1000)});
+addEventListener('resize',draw);
+if(ls('compass','1')=='1'){if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)addEventListener('click',()=>{if(!S.compass)setCompass(true)},{once:true,capture:true});else setCompass(true)}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
