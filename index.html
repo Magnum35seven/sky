@@ -1,5 +1,6 @@
-<!-- filepath: index.html -->
 <!doctype html><html lang="en"><head><meta charset="utf-8">
+<script>addEventListener('error',function(e){var d=document.createElement('div');d.style.cssText='position:fixed;z-index:999999;top:0;left:0;right:0;background:#500;color:#fff;font:12px monospace;padding:6px';d.textContent='JS error: '+e.message+' @ '+String(e.filename||'').split('/').pop()+':'+e.lineno;(document.body||document.documentElement).appendChild(d)})</script>
+
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#05070f"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
 <title>Skywatch</title>
@@ -27,13 +28,12 @@ i{font-style:normal;font-size:12px;padding:1px 7px;border-radius:9px;border:1px 
 .chip.off{opacity:.4}.chip.sel{border-color:var(--ac)!important;color:var(--ac)!important}button.chip.lyr{padding:5px 11px;font-size:12px}
 #arbar{flex-wrap:wrap}#arbar .chip{background:rgba(5,7,15,.7)}
 </style></head><body>
-<header><b>🛰 Skywatch · <span id="gpslbl">Locating…</span></b><span id="st">Locating…</span></header>
+<header><b>🛰 Skywatch</b><span id="st">Locating…</span></header>
 <main>
 <section id="v-sky"><div id="lyr" style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px"></div><canvas id="cv"></canvas>
 <div class="row"><span><button id="cmp" class="chip">🧭 Compass</button> <button id="arb" class="chip">📷 AR</button></span><small id="hint">Top = North · tap an object</small></div>
 <div id="det" class="card"></div></section>
-<section id="v-sats" hidden><input id="q" placeholder="Search name, NORAD ID, purpose or country"><div id="satl"></div></section>
-<section id="v-air" hidden><div class="row" style="margin:4px 0 6px"><input id="qa" style="margin:0" placeholder="Search callsign, aircraft type or registration"><button id="airrf" class="btn" style="margin:0;white-space:nowrap">↻ Scan now</button></div><div id="airl"></div></section>
+<section id="v-sats" hidden><div id="lm" style="display:flex;gap:6px;margin-bottom:8px"><button class="chip" data-m="sat">🛰 Satellites</button><button class="chip" data-m="air">✈️ Aircraft</button></div><input id="q" placeholder="Search name, NORAD ID, purpose or country"><div id="satl"></div></section>
 <section id="v-pl" hidden><div id="pl"></div></section>
 <section id="v-me" hidden><div id="me"></div></section>
 <section id="v-set" hidden>
@@ -41,7 +41,6 @@ i{font-style:normal;font-size:12px;padding:1px 7px;border-radius:9px;border:1px 
 <label>Minimum elevation (°) for list and chart<input id="mel" type="number" min="0" max="80"></label>
 <label>Compass offset (°) — add if north looks off<input id="off" type="number" min="-180" max="180"></label>
 <label>Aircraft search radius (nautical miles, max 250)<input id="acr" type="number" min="10" max="250"></label>
-<label>Aircraft feed URL template (optional proxy; supports {lat}, {lon}, {r})<input id="aep" placeholder="e.g. https://your-proxy.example/adsb?lat={lat}&lon={lon}&r={r}"></label>
 <label>AR camera field of view (°, long side of screen)<input id="fov" type="number" min="30" max="120"></label>
 <label><input id="lit" type="checkbox">Only show sunlit satellites</label>
 <div class="card"><b>Location</b><div id="locinfo" class="dim"></div>
@@ -50,16 +49,16 @@ i{font-style:normal;font-size:12px;padding:1px 7px;border-radius:9px;border:1px 
 <div class="card"><b>Orbital data (TLE)</b><div id="tleinfo" class="dim"></div><button id="rf" class="btn">Refresh now</button>
 <div class="dim"><small>Source: CelesTrak (free). Cached on device; positions work offline from cached data, accuracy drifts over days.</small></div></div>
 </section></main>
-<nav id="nav"><button data-t="sky" class="on"><span>🌌</span>Sky</button><button data-t="sats"><span>🛰</span>Satellites</button><button data-t="air"><span>✈️</span>Aircraft</button><button data-t="pl"><span>🪐</span>Planets</button><button data-t="me"><span>☄️</span>Meteors</button><button data-t="set"><span>⚙️</span>Settings</button></nav>
+<nav id="nav"><button data-t="sky" class="on"><span>🌌</span>Sky</button><button data-t="sats"><span>🛰</span>Satellites</button><button data-t="pl"><span>🪐</span>Planets</button><button data-t="me"><span>☄️</span>Meteors</button><button data-t="set"><span>⚙️</span>Settings</button></nav>
 <div id="ar" hidden><video id="arv" playsinline muted autoplay></video><canvas id="arc"></canvas>
 <div id="arbar"><button id="arx" class="chip">✕ Close</button><span id="arlyr" style="display:flex;gap:6px;flex-wrap:wrap"></span><small id="arnote"></small></div><div id="arinfo" class="card"></div></div>
 <script src="astronomy.min.js"></script><script src="satellite.min.js"></script>
 <script>
 const $=s=>document.querySelector(s),D=Math.PI/180,ls=(k,d)=>localStorage.getItem(k)??d,fm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
 dir=a=>['N','NE','E','SE','S','SW','W','NW'][Math.round(a/45)%8];
-const S={lat:null,lon:null,alt:0,suburb:'',locSrc:'',group:ls('group','visual'),minEl:+ls('minEl',0),litOnly:ls('lit','0')=='1',manual:ls('manual','0')=='1',
-sats:[],up:[],sel:null,layers:Object.assign({sat:1,pl:1,met:1,air:1},(()=>{try{return JSON.parse(ls('layers','{}'))}catch{return{}}})()),air:[],airUp:[],airRaw:0,airSrc:'',airT:0,airMsg:'',acr:+ls('acr',150),aep:ls('aep',''),info:{},infoP:{},rot:0,hd:null,ori:null,fov:+ls('fov',70),ar:0,off:+ls('off',0),compass:false,tab:'sky',pass:{},rs:{t:0},hits:[],track:[],pl:[],rad:[],tleT:0,tleMsg:''};
-if(ls('lat',null)!==null&&!isNaN(+ls('lat'))&&!isNaN(+ls('lon'))){S.lat=+ls('lat');S.lon=+ls('lon')}
+const S={lat:null,lon:null,alt:0,group:ls('group','visual'),minEl:+ls('minEl',0),litOnly:ls('lit','0')=='1',manual:ls('manual','0')=='1',
+sats:[],up:[],sel:null,layers:Object.assign({sat:1,pl:1,met:1,air:1},(()=>{try{return JSON.parse(ls('layers','{}'))}catch{return{}}})()),air:[],airUp:[],airT:0,airMsg:'',acr:+ls('acr',100),lm:'sat',info:{},infoP:{},rot:0,hd:null,ori:null,fov:+ls('fov',70),ar:0,off:+ls('off',0),compass:false,tab:'sky',pass:{},rs:{t:0},hits:[],track:[],pl:[],rad:[],tleT:0,tleMsg:''};
+if(ls('lat',null)!==null){S.lat=+ls('lat');S.lon=+ls('lon')}
 const BODIES=['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune'],
 SYM={Sun:'☉',Moon:'☾',Mercury:'☿',Venus:'♀',Mars:'♂',Jupiter:'♃',Saturn:'♄',Uranus:'⛢',Neptune:'♆'},
 COL={Sun:'#ffd54a',Moon:'#e8e8e8',Mercury:'#b8b8b8',Venus:'#fff2c0',Mars:'#ff6a4d',Jupiter:'#ffc88a',Saturn:'#e6d08a',Uranus:'#8ee6e6',Neptune:'#6f8cff'};
@@ -71,17 +70,16 @@ const M=[['Quadrantids',1,4,7,8,110,230,49,41,.5,'2003 EH1'],['Lyrids',4,22,8,8,
 ['S. Taurids',11,5,38,27,5,52,13,27,10,'2P/Encke'],['N. Taurids',11,12,23,28,5,58,22,29,10,'2P/Encke'],
 ['Leonids',11,17,11,13,15,152,22,71,1.2,'55P/Tempel–Tuttle'],['Geminids',12,14,10,6,150,112,33,35,2.5,'3200 Phaethon'],
 ['Ursids',12,22,5,4,10,217,76,33,1.2,'8P/Tuttle']];
-let O;const setObs=()=>{if(S.lat!=null&&S.lon!=null&&typeof Astronomy!=='undefined')O=new Astronomy.Observer(S.lat,S.lon,S.alt*1000)};
+let O;const setObs=()=>{O=new Astronomy.Observer(S.lat,S.lon,S.alt*1000)};
 const og=()=>({longitude:S.lon*D,latitude:S.lat*D,height:S.alt});
 function hor(b,d){const e=Astronomy.Equator(b,d,O,true,true),h=Astronomy.Horizon(d,O,e.ra,e.dec,'normal');return{az:h.azimuth,alt:h.altitude}}
 function sunVec(d){const v=Astronomy.GeoVector('Sun',d,true);return[v.x,v.y,v.z].map(a=>a*149597870.7)}
 function lit(p,sv){const m=Math.hypot(...sv),u=sv.map(a=>a/m),dt=p.x*u[0]+p.y*u[1]+p.z*u[2];if(dt>0)return true;return Math.hypot(p.x-dt*u[0],p.y-dt*u[1],p.z-dt*u[2])>6371}
-function look(s,d,g,o,sv){if(typeof satellite==='undefined')return null;const pv=satellite.propagate(s.r,d);if(!pv.position)return null;const la=satellite.ecfToLookAngles(o,satellite.eciToEcf(pv.position,g)),p=pv.position,v=pv.velocity;
+function look(s,d,g,o,sv){const pv=satellite.propagate(s.r,d);if(!pv.position)return null;const la=satellite.ecfToLookAngles(o,satellite.eciToEcf(pv.position,g)),p=pv.position,v=pv.velocity;
 return{az:la.azimuth/D,el:la.elevation/D,rng:la.rangeSat,alt:Math.hypot(p.x,p.y,p.z)-6371,v:Math.hypot(v.x,v.y,v.z),lit:sv?lit(p,sv):0}}
 const stat=l=>l.lit?(S.dark?'<i class="g">Visible</i>':'<i class="y">Sunlit · sky bright</i>'):'<i class="d">In Earth’s shadow</i>';
 // ---------- orbital data ----------
 async function loadTLE(force){
- if(typeof satellite==='undefined'){$('#tleinfo').textContent='satellite.min.js failed to load.';return}
  const k='tle_'+S.group;let c=null;try{c=JSON.parse(localStorage.getItem(k))}catch{}
  let txt=null;S.tleMsg='';
  if(c&&!force&&Date.now()-c.t<6*36e5){txt=c.d;S.tleT=c.t}
@@ -92,53 +90,10 @@ async function loadTLE(force){
  if(txt){const L=txt.trim().split(/\r?\n/).map(s=>s.trim());for(let i=0;i+2<L.length;i+=3){try{const r=satellite.twoline2satrec(L[i+1],L[i+2]);if(!r.error)S.sats.push({n:L[i].replace(/^0 /,''),id:+L[i+2].slice(2,7),r})}catch{}}}
  $('#tleinfo').textContent=S.sats.length?`${S.sats.length} objects · downloaded ${new Date(S.tleT).toLocaleString()}${S.tleMsg}`:'No orbital data yet — connect to the internet once to download it.';
 }
-// ---------- location & suburb ----------
-let lastGeoKey='';
-async function lookupSuburb(lat,lon){
- const key=`${lat.toFixed(2)},${lon.toFixed(2)}`;
- if(key===lastGeoKey&&S.suburb){locInfo(S.locSrc);return}
- lastGeoKey=key;
- const cacheKey='geo_'+key;
- try{const c=JSON.parse(localStorage.getItem(cacheKey));if(c&&Date.now()-c.t<7*864e5){S.suburb=c.n;locInfo(S.locSrc);return}}catch{}
- if(!navigator.onLine){locInfo(S.locSrc);return}
- try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14`,{headers:{Accept:'application/json'}});
-  if(!r.ok)throw 0;const j=await r.json(),a=j.address||{};
-  const place=a.suburb||a.city_district||a.town||a.city||a.village||a.state||'';
-  if(place){S.suburb=place;try{localStorage.setItem(cacheKey,JSON.stringify({t:Date.now(),n:place}))}catch{}}
-  locInfo(S.locSrc)}catch{locInfo(S.locSrc)}
-}
-function onCoords(lat,lon,altKm,src){
- const changed=S.lat==null||Math.abs(S.lat-lat)>0.002||Math.abs(S.lon-lon)>0.002;
- S.lat=lat;S.lon=lon;S.alt=altKm||0;S.locSrc=src;
- try{localStorage.lat=S.lat;localStorage.lon=S.lon}catch{}
- setObs();locInfo(src);
- if(changed){lookupSuburb(lat,lon);if(S.layers.air)airFetch(true)}
- tick();
-}
-let watchId=null,locTimer=null;
-function locate(){
- if(S.manual)return;
- if(!navigator.geolocation){locInfo('GPS unavailable — set manually in Settings');return}
- clearTimeout(locTimer);
- locTimer=setTimeout(()=>{if(S.lat==null)locInfo('GPS timed out — set manually in Settings')},9000);
- const ok=p=>{clearTimeout(locTimer);if(S.manual)return;onCoords(p.coords.latitude,p.coords.longitude,(p.coords.altitude||0)/1000,'GPS')};
- const err=e=>{clearTimeout(locTimer);locInfo(S.lat==null?(e&&e.code===1?'GPS denied — set in Settings':'GPS error — set in Settings'):'last known')};
- navigator.geolocation.getCurrentPosition(ok,err,{enableHighAccuracy:false,maximumAge:120000,timeout:8000});
- if(watchId!=null)navigator.geolocation.clearWatch(watchId);
- watchId=navigator.geolocation.watchPosition(ok,err,{enableHighAccuracy:false,maximumAge:60000,timeout:20000});
-}
-function locInfo(w){
- if(S.lat==null){
-  const msg=w||'Locating…';
-  $('#locinfo').textContent=msg;
-  $('#gpslbl').textContent=msg;
-  $('#st').textContent=msg;
-  return;
- }
- const coord=`${S.lat.toFixed(4)}°, ${S.lon.toFixed(4)}°`;
- $('#locinfo').textContent=`${S.suburb?S.suburb+' · ':''}${coord}${w?' ('+w+')':''}`;
- $('#gpslbl').textContent=S.suburb?`${S.suburb} (${coord})`:coord;
-}
+// ---------- location ----------
+function locate(){if(S.manual||!navigator.geolocation)return;navigator.geolocation.watchPosition(p=>{if(S.manual)return;S.lat=p.coords.latitude;S.lon=p.coords.longitude;S.alt=(p.coords.altitude||0)/1000;
+ localStorage.lat=S.lat;localStorage.lon=S.lon;setObs();locInfo('GPS')},()=>locInfo(S.lat==null?'unavailable':'last known'),{maximumAge:60000,timeout:20000})}
+function locInfo(w){$('#locinfo').textContent=S.lat==null?'No location yet. Allow location access or enter manually.':`${S.lat.toFixed(4)}°, ${S.lon.toFixed(4)}° (${w})`}
 // ---------- calculations ----------
 function dpk(m,d,now){let b=1e9;for(const y of[now.getFullYear()-1,now.getFullYear(),now.getFullYear()+1]){const x=(now-Date.UTC(y,m-1,d,12))/864e5;if(Math.abs(x)<Math.abs(b))b=x}return b}
 function meteors(d){return M.map(([n,pm,pd,pre,post,zhr,ra,dec,v,w,par])=>{const dp=dpk(pm,pd,d),act=dp>=-pre&&dp<=post,h=Astronomy.Horizon(d,O,ra/15,dec,'normal'),rate=act?zhr*Math.exp(-Math.abs(dp)/w):0;
@@ -149,14 +104,14 @@ function passes(s){const o=og(),t0=Date.now(),out=[];let c=null;
   else{c=null;if(out.length>=6)break}}
  return out.filter(p=>p.max>=10)}
 function tick(){
- if(S.lat==null||!O){locInfo(S.locSrc||'Locating…');draw();return}
- const d=new Date(),g=typeof satellite!=='undefined'?satellite.gstime(d):0,o=og(),sv=sunVec(d);S.now=d;
+ if(S.lat==null||!O){$('#st').textContent='Waiting for location…';draw();return}
+ const d=new Date(),g=satellite.gstime(d),o=og(),sv=sunVec(d);S.now=d;
  S.pl=BODIES.map(b=>({b,...hor(b,d)}));S.sunAlt=S.pl[0].alt;S.dark=S.sunAlt<-6;
  S.up=[];for(const s of S.sats){s.l=look(s,d,g,o,sv);if(s.l&&s.l.el>0)S.up.push(s)}
  if(S.layers.air)airUpdate(d,o);else S.airUp=[];
  S.rad=meteors(d);S.track=[];
  if(S.sel&&S.sel.r)for(let t=0;t<=900;t+=15){const dd=new Date(+d+t*1e3),l=look(S.sel,dd,satellite.gstime(dd),o,null);if(l)S.track.push(l)}
- $('#st').textContent=`${S.sunAlt>0?'Day':S.sunAlt>-6?'Civil twilight':S.sunAlt>-18?'Twilight':'Night'} · ${S.up.length} sats up${S.layers.air?' · ✈ '+S.airUp.length+(S.airMsg?' ('+S.airMsg+')':''):''} · ${fm(d)}`;
+ $('#st').textContent=`${S.sunAlt>0?'Day':S.sunAlt>-6?'Civil twilight':S.sunAlt>-18?'Twilight':'Night'} · ${S.up.length} sats up${S.layers.air?' · ✈ '+S.airUp.length:''} · ${fm(d)}`;
  render()}
 // ---------- sky chart ----------
 function draw(){
@@ -193,7 +148,7 @@ function onOri(e){const w=e.webkitCompassHeading;
  if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;
  else if(e.absolute&&e.alpha!=null&&e.beta!=null&&e.gamma!=null){
   const a=e.alpha*D,b=e.beta*D,g=e.gamma*D,cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
-  const flat=Math.abs(cB*cG)>.7;
+  const flat=Math.abs(cB*cG)>.7; // flat: use top edge of phone; upright: use back camera direction
   const vE=flat?-cB*sA:-(cG*sA*sB+cA*sG),vN=flat?cA*cB:-(sA*sG-cA*cG*sB);
   h=(Math.atan2(vE,vN)/D+360)%360}
  if(h==null)return;
@@ -207,7 +162,7 @@ async function setCompass(on){
 $('#cmp').onclick=()=>setCompass(!S.compass);
 // ---------- views ----------
 function detail(){const s=S.sel,el=$('#det');
- if(!s){el.innerHTML='<span class="dim">Tap a satellite, aircraft, planet or meteor radiant (◇) on the chart.</span>';return}
+ if(!s){el.innerHTML='<span class="dim">Tap a satellite, planet or meteor radiant (◇) on the chart.</span>';return}
  if(s.r){const l=s.l;if(!l){el.textContent=s.n+' — no position';return}satInfo(s);
   const c=S.pass[s.id];if(!c||Date.now()-c.t>6e5)S.pass[s.id]={t:Date.now(),l:passes(s)};
   const ps=S.pass[s.id].l.slice(0,5).map(p=>`<div class="row"><span>${fm(p.t0)}–${fm(p.t1)}${new Date(p.t0).getDate()!=new Date().getDate()?' <small>(+1d)</small>':''}</span><span>${dir(p.az0)}→${dir(p.az1)} · max ${p.max.toFixed(0)}° ${p.vis?'<i class="g">visible</i>':''}</span></div>`).join('');
@@ -217,14 +172,14 @@ function detail(){const s=S.sel,el=$('#det');
  else{const m=S.rad.find(m=>m.n==s.m);el.innerHTML=`<b>◇ ${m.n} radiant</b><br>Az ${m.az.toFixed(0)}° ${dir(m.az)} · Alt ${m.alt.toFixed(0)}° · ~${m.est.toFixed(0)} meteors/hr here now (est.)`}}
 function satList(){const q=$('#q').value.toLowerCase(),rows=S.up.filter(s=>s.l.el>=S.minEl&&(!S.litOnly||s.l.lit)&&(!q||s.n.toLowerCase().includes(q)||String(s.id)==q||(hint(s.n)||{p:''}).p.toLowerCase().includes(q)||((hint(s.n)||{}).c||'').toLowerCase().includes(q))).sort((a,b)=>b.l.el-a.l.el);
  $('#satl').innerHTML=`<div class="dim li">${rows.length} shown · ${S.up.length} above horizon · ${S.sats.length} loaded${S.sats.length?'':' — no orbital data yet (needs internet once)'}${!rows.length&&S.up.length?'<br>Hidden by the minimum-elevation or “sunlit only” filter in Settings.':''}</div>`+rows.slice(0,150).map(s=>`<div class="li row" data-id="${s.id}"><span><b>${s.n}</b><br><small>${s.l.alt.toFixed(0)} km · ${s.l.rng.toFixed(0)} km away${hint(s.n)?' · '+hint(s.n).p:''}</small></span><span style="text-align:right">${stat(s.l)}<br><small>Az ${s.l.az.toFixed(0)}° ${dir(s.l.az)} · El ${s.l.el.toFixed(0)}°</small></span></div>`).join('')}
-$('#satl').onclick=e=>{const r=e.target.closest('[data-id]');if(!r)return;S.sel=S.sats.find(s=>s.id==r.dataset.id);go('sky')};
-$('#airl').onclick=e=>{const r=e.target.closest('[data-hex]');if(!r)return;S.sel=S.air.find(a=>a.hex==r.dataset.hex);go('sky')};
-function planets(){const d=S.now||new Date();if(!O)return;if(Date.now()-S.rs.t>3e5){S.rs={t:Date.now()};for(const b of BODIES){try{const r=Astronomy.SearchRiseSet(b,O,1,d,2),s=Astronomy.SearchRiseSet(b,O,-1,d,2);S.rs[b]={r:r&&r.date,s:s&&s.date}}catch{S.rs[b]={}}}}
- $('#pl').innerHTML=(S.pl||[]).map(p=>{let mag='';try{mag=Astronomy.Illumination(p.b,d).mag.toFixed(1)}catch{}
+$('#satl').onclick=e=>{const r=e.target.closest('[data-id],[data-hex]');if(!r)return;S.sel=r.dataset.hex?S.air.find(a=>a.hex==r.dataset.hex):S.sats.find(s=>s.id==r.dataset.id);go('sky')};
+$('#lm').onclick=e=>{const b=e.target.closest('[data-m]');if(b){S.lm=b.dataset.m;render()}};
+function planets(){const d=S.now;if(Date.now()-S.rs.t>3e5){S.rs={t:Date.now()};for(const b of BODIES){try{const r=Astronomy.SearchRiseSet(b,O,1,d,2),s=Astronomy.SearchRiseSet(b,O,-1,d,2);S.rs[b]={r:r&&r.date,s:s&&s.date}}catch{S.rs[b]={}}}}
+ $('#pl').innerHTML=S.pl.map(p=>{let mag='';try{mag=Astronomy.Illumination(p.b,d).mag.toFixed(1)}catch{}
  const st=p.alt<=0?'<i class="d">Below horizon</i>':p.b=='Sun'||p.b=='Moon'||S.dark?'<i class="g">Up</i>':'<i class="y">Up · sky bright</i>',rs=S.rs[p.b]||{};
  return`<div class="card" data-b="${p.b}"><div class="row"><b style="color:${COL[p.b]}">${SYM[p.b]} ${p.b}</b>${st}</div><small>Az ${p.az.toFixed(0)}° ${dir(p.az)} · Alt ${p.alt.toFixed(1)}° · mag ${mag}<br>Rise ${rs.r?fm(rs.r):'—'} · Set ${rs.s?fm(rs.s):'—'}</small></div>`}).join('')}
 $('#pl').onclick=e=>{const r=e.target.closest('[data-b]');if(r){S.sel={b:r.dataset.b};go('sky')}};
-function meteorView(){const d=S.now||new Date();if(!O||!S.pl.length)return;const mo=S.pl[1],il=Astronomy.Illumination('Moon',d).phase_fraction,bright=il>.5&&mo.alt>0;
+function meteorView(){const mo=S.pl[1],il=Astronomy.Illumination('Moon',S.now).phase_fraction,bright=il>.5&&mo.alt>0;
  const act=S.rad.filter(m=>m.act).sort((a,b)=>b.est-a.est),nxt=S.rad.filter(m=>!m.act).sort((a,b)=>a.nx-b.nx).slice(0,5);
  const card=m=>`<div class="card" data-m="${m.n}"><div class="row"><b>${m.n}</b>${m.act?(m.alt>0?'<i class="g">Radiant up</i>':'<i class="d">Radiant below horizon</i>'):'<i class="d">Inactive</i>'}</div>
  <small>${m.act?`Est. <b>~${m.est.toFixed(0)}/hr</b> here now (peak ZHR ${m.zhr}) · radiant Alt ${m.alt.toFixed(0)}° ${dir(m.az)}<br>`:''}Peak ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m.pm-1]} ${m.pd} (${m.dp<0?'in '+(-m.dp).toFixed(0)+' d':m.dp<1?'today':m.dp.toFixed(0)+' d ago'}) · ${m.v} km/s · ${m.par}</small></div>`;
@@ -233,11 +188,10 @@ function meteorView(){const d=S.now||new Date();if(!O||!S.pl.length)return;const
  <h4 style="margin:12px 2px 0">Coming up</h4>${nxt.map(card).join('')}
  <small class="dim">Rates are modelled from IMO-style peak/ZHR data (offline) — not live observations. Actual counts depend on sky darkness.</small>`}
 $('#me').onclick=e=>{const r=e.target.closest('[data-m]');if(r&&S.rad.find(m=>m.n==r.dataset.m&&m.act&&m.alt>0)){S.sel={m:r.dataset.m};go('sky')}};
-function render(){({sky(){draw();detail()},sats:satList,air:airList,pl:planets,me:meteorView}[S.tab]||(()=>{}))()}
-function go(t){S.tab=t;document.querySelectorAll('section').forEach(s=>s.hidden=s.id!='v-'+t);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t==='air'){if(!S.layers.air){S.layers.air=1;localStorage.layers=JSON.stringify(S.layers);lyrBar()}airCtl()}render()}
+function render(){if(S.lat==null)return;({sky(){draw();detail()},sats(){document.querySelectorAll('#lm .chip').forEach(b=>b.classList.toggle('sel',b.dataset.m==S.lm));S.lm=='air'?airList():satList()},pl:planets,me:meteorView}[S.tab]||(()=>{}))()}
+function go(t){S.tab=t;document.querySelectorAll('section').forEach(s=>s.hidden=s.id!='v-'+t);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));render()}
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 $('#q').oninput=render;
-$('#qa').oninput=render;
 // ---------- AR camera view ----------
 function arProj(az,el,M){const e=Math.cos(el*D)*Math.sin(az*D),n=Math.cos(el*D)*Math.cos(az*D),u=Math.sin(el*D),
  dx=M[0]*e+M[3]*n+M[6]*u,dy=M[1]*e+M[4]*n+M[7]*u,dz=M[2]*e+M[5]*n+M[8]*u,
@@ -292,63 +246,31 @@ function closeAR(){S.ar=0;$('#ar').hidden=true;if(S.stream)S.stream.getTracks().
 $('#arb').onclick=openAR;$('#arx').onclick=closeAR;
 $('#arc').addEventListener('click',e=>{const b=e.target.getBoundingClientRect(),mx=e.clientX-b.left,my=e.clientY-b.top;let best=null,bd=34;
  for(const q of S.arHits||[]){const d=Math.hypot(q.x-mx,q.y-my);if(d<bd){bd=d;best=q.o}}S.sel=best;S.arT=0});
-// ---------- aircraft (custom proxy or ADS-B feeds) + layer toggles ----------
+// ---------- aircraft (free ADS-B community feeds, no key) + layer toggles ----------
 const FT=.0003048,KT=.514444,LY=[['sat','🛰 Sats'],['pl','🪐 Planets'],['met','☄️ Meteors'],['air','✈️ Aircraft']],
-BASE_ACEP=['https://api.adsb.lol/v2/point/{lat}/{lon}/{r}','https://api.adsb.one/v2/point/{lat}/{lon}/{r}','https://api.airplanes.live/v2/point/{lat}/{lon}/{r}'];
-const getAirEndpoints=()=>S.aep.trim()?[S.aep.trim(),...BASE_ACEP]:BASE_ACEP;
-let airTm,airBusy=false;
+ACEP=['https://api.adsb.lol/v2/point/{lat}/{lon}/{r}','https://api.adsb.one/v2/point/{lat}/{lon}/{r}'];
+let airTm;
 const isSel=o=>S.sel&&(o===S.sel||(o.hex&&S.sel.hex==o.hex));
 function lyrBar(){const b=LY.map(([k,t])=>`<button class="chip lyr${S.layers[k]?'':' off'}" data-l="${k}">${t}</button>`).join('');$('#lyr').innerHTML=b;$('#arlyr').innerHTML=b}
 document.addEventListener('click',e=>{const b=e.target.closest('.lyr');if(!b)return;const k=b.dataset.l;S.layers[k]=S.layers[k]?0:1;localStorage.layers=JSON.stringify(S.layers);lyrBar();if(k=='air')airCtl();else render()});
-function airCtl(){clearInterval(airTm);if(S.layers.air){airFetch(true);airTm=setInterval(()=>airFetch(false),10000)}else{S.air=[];S.airUp=[];S.airRaw=0;S.airSrc='';S.airMsg='';render()}}
-async function airFetch(force){
- if(!S.layers.air||S.lat==null||(document.hidden&&!force)||airBusy)return;
- airBusy=true;
- const errors=[];
- try{
-  const rNm=Math.min(250,Math.max(10,+S.acr||150));
-  for(const u of getAirEndpoints()){
-   const url=u.replace('{lat}',S.lat.toFixed(3)).replace('{lon}',S.lon.toFixed(3)).replace('{r}',rNm);
-   let host=url;try{host=new URL(url).hostname}catch{}
-   try{
-    const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
-    const tid=ctrl?setTimeout(()=>ctrl.abort(),7000):0;
-    const resp=await fetch(url,{cache:'no-store',signal:ctrl?.signal});
-    if(tid)clearTimeout(tid);
-    if(!resp.ok){errors.push(`${host} HTTP ${resp.status}`);continue}
-    const j=await resp.json(),L=j.ac||j.aircraft||[];
-    S.airRaw=L.length;
-    S.air=L.filter(a=>a.lat!=null&&a.lon!=null&&typeof(a.alt_geom??a.alt_baro)==='number')
-     .map(a=>({ac:1,hex:a.hex||`${a.lat},${a.lon}`,cs:(a.flight||'').trim()||a.r||a.hex||'UNKNOWN',reg:a.r||'',type:a.t||'',alt:a.alt_geom??a.alt_baro,gs:a.gs||0,trk:a.track||0,vr:a.baro_rate||a.geom_rate||0,lat0:a.lat,lon0:a.lon,t0:Date.now()-(a.seen_pos||0)*1e3,sq:a.squawk}));
-    if(S.sel&&S.sel.ac)S.sel=S.air.find(a=>a.hex==S.sel.hex)||S.sel;
-    S.airSrc=host;S.airT=Date.now();S.airMsg='';
-    if(O)airUpdate(new Date(),og());
-    render();
-    return;
-   }catch(err){errors.push(`${host}: ${err?.name==='AbortError'?'timeout':(err?.message||'error')}`)}
-  }
-  S.airMsg=navigator.onLine?(errors.join(' · ')||'feed unavailable'):'offline';
-  if(O)airUpdate(new Date(),og());
-  render();
- }finally{airBusy=false}
-}
-function airUpdate(d,o){if(!o)return;for(const a of S.air){const dt=Math.min(40,Math.max(0,(+d-a.t0)/1e3)),m=a.gs*KT*dt,tr=a.trk*D,lat=a.lat0+m*Math.cos(tr)/111320,lon=a.lon0+m*Math.sin(tr)/(111320*Math.cos(a.lat0*D)),
+function airCtl(){clearInterval(airTm);if(S.layers.air){airFetch();airTm=setInterval(airFetch,10000)}else{S.air=[];S.airUp=[]}}
+async function airFetch(){
+ if(!S.layers.air||S.lat==null||document.hidden)return;let ok=false;
+ for(const u of ACEP){try{const r=await fetch(u.replace('{lat}',S.lat.toFixed(3)).replace('{lon}',S.lon.toFixed(3)).replace('{r}',Math.min(250,S.acr)),{cache:'no-store'});if(!r.ok)continue;
+  const j=await r.json(),L=j.ac||j.aircraft||[];
+  S.air=L.filter(a=>a.lat!=null&&a.lon!=null&&typeof(a.alt_geom??a.alt_baro)==='number').map(a=>({ac:1,hex:a.hex,cs:(a.flight||'').trim()||a.r||a.hex,reg:a.r,type:a.t,alt:a.alt_geom??a.alt_baro,gs:a.gs||0,trk:a.track||0,vr:a.baro_rate||a.geom_rate||0,lat0:a.lat,lon0:a.lon,t0:Date.now()-(a.seen_pos||0)*1e3,sq:a.squawk}));
+  if(S.sel&&S.sel.ac)S.sel=S.air.find(a=>a.hex==S.sel.hex)||S.sel;
+  S.airT=Date.now();S.airMsg='';ok=true;break}catch{}}
+ if(!ok)S.airMsg=navigator.onLine?'· feed unavailable':'· needs internet'}
+function airUpdate(d,o){for(const a of S.air){const dt=Math.min(40,(+d-a.t0)/1e3),m=a.gs*KT*dt,tr=a.trk*D,lat=a.lat0+m*Math.cos(tr)/111320,lon=a.lon0+m*Math.sin(tr)/(111320*Math.cos(a.lat0*D)),
  la=satellite.ecfToLookAngles(o,satellite.geodeticToEcf({longitude:lon*D,latitude:lat*D,height:a.alt*FT}));a.az=la.azimuth/D;a.el=la.elevation/D;a.rng=la.rangeSat}
  S.airUp=S.air.filter(a=>a.el>0).sort((a,b)=>a.rng-b.rng)}
 function acHtml(a){const vr=a.vr>300?'↑ climbing':a.vr<-300?'↓ descending':'level',em=['7500','7600','7700'].includes(a.sq);
- return`<b>✈ ${a.cs}</b> <small>${a.type||''} ${a.reg||''}</small>${em?' <i class="y">squawk '+a.sq+'</i>':''}<br><small>Az ${(a.az??0).toFixed(0)}° ${dir(a.az??0)} · El ${(a.el??0).toFixed(1)}° · ${(a.rng??0).toFixed(0)} km away<br>${Math.round(a.alt).toLocaleString()} ft · ${Math.round(a.gs)} kt · heading ${Math.round(a.trk)}° · ${vr}</small>`}
-function airList(){const q=$('#qa').value.toLowerCase(),rows=S.airUp.filter(a=>!q||a.cs.toLowerCase().includes(q)||(a.type||'').toLowerCase().includes(q)||(a.reg||'').toLowerCase().includes(q)).sort((a,b)=>b.el-a.el);
- const statusLine=!S.layers.air
-  ?'Aircraft layer is off — switch on ✈️ Aircraft on the Sky tab.'
-  :S.lat==null
-   ?'Waiting for location before scanning for aircraft.'
-   :S.airMsg
-    ?`Feed issue (${S.airMsg}) · ${S.airUp.length} above horizon from last cache${S.airT?' ('+fm(S.airT)+')':''}`
-    :`${rows.length} above horizon · ${S.air.length} tracked (${S.airRaw} raw from ${S.airSrc||'feed'}) within ${S.acr} nm${S.airT?' · '+fm(S.airT):''}`;
- $('#airl').innerHTML=`<div class="dim li">${statusLine}</div>`+
- rows.slice(0,100).map(a=>`<div class="li row" data-hex="${a.hex}"><span><b>${a.cs}</b><br><small>${a.type||'—'} · ${Math.round(a.alt).toLocaleString()} ft · ${Math.round(a.gs)} kt</small></span><span style="text-align:right"><small>Az ${(a.az??0).toFixed(0)}° ${dir(a.az??0)} · El ${(a.el??0).toFixed(0)}°<br>${(a.rng??0).toFixed(0)} km away</small></span></div>`).join('')}
-$('#airrf').onclick=()=>airFetch(true);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.layers.air)airFetch(true);if(S.lat!=null)lookupSuburb(S.lat,S.lon)}});
+ return`<b>✈ ${a.cs}</b> <small>${a.type||''} ${a.reg||''}</small>${em?' <i class="y">squawk '+a.sq+'</i>':''}<br><small>Az ${a.az.toFixed(0)}° ${dir(a.az)} · El ${a.el.toFixed(0)}° · ${a.rng.toFixed(0)} km away<br>${Math.round(a.alt).toLocaleString()} ft · ${Math.round(a.gs)} kt · heading ${Math.round(a.trk)}° · ${vr}</small>`}
+function airList(){const q=$('#q').value.toLowerCase(),rows=S.airUp.filter(a=>!q||a.cs.toLowerCase().includes(q)||(a.type||'').toLowerCase()==q||(a.reg||'').toLowerCase().includes(q)).sort((a,b)=>b.el-a.el);
+ $('#satl').innerHTML=`<div class="dim li">${S.layers.air?`${rows.length} shown above horizon · ${S.air.length} within ${S.acr} nm ${S.airT?'· updated '+fm(S.airT):''} ${S.airMsg}`:'Aircraft layer is off — switch on ✈️ Aircraft on the Sky tab.'}</div>`+
+ rows.slice(0,100).map(a=>`<div class="li row" data-hex="${a.hex}"><span><b>${a.cs}</b><br><small>${a.type||'—'} · ${Math.round(a.alt).toLocaleString()} ft · ${Math.round(a.gs)} kt</small></span><span style="text-align:right"><small>Az ${a.az.toFixed(0)}° ${dir(a.az)} · El ${a.el.toFixed(0)}°<br>${a.rng.toFixed(0)} km away</small></span></div>`).join('')}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)airFetch()});
 // ---------- who owns it & what is it for ----------
 const OWN={US:'United States',CIS:'Russia / ex-USSR',PRC:'China',JPN:'Japan',IND:'India',FR:'France',GER:'Germany',UK:'United Kingdom',ESA:'European Space Agency',EUME:'EUMETSAT (Europe)',ISS:'International (ISS partners)',ISRA:'Israel',IT:'Italy',SPN:'Spain',CA:'Canada',AUS:'Australia',BRAZ:'Brazil',ARGN:'Argentina',TURK:'Turkey',ROK:'South Korea',NKOR:'North Korea',IRAN:'Iran',UAE:'UAE',SAUD:'Saudi Arabia',INDO:'Indonesia',TWN:'Taiwan',THAI:'Thailand',SING:'Singapore',MALA:'Malaysia',NETH:'Netherlands',SWED:'Sweden',NOR:'Norway',POL:'Poland',UKR:'Ukraine',KAZ:'Kazakhstan',EGYP:'Egypt',MEX:'Mexico',LUXE:'Luxembourg',DEN:'Denmark',FIN:'Finland',SAFR:'South Africa',NIG:'Nigeria',ITSO:'Intelsat',SES:'SES (Luxembourg)',EUTE:'Eutelsat (France)',IRID:'Iridium (USA)',ORB:'ORBCOMM (USA)',GLOB:'Globalstar (USA)',O3B:'O3b / SES',INMA:'Inmarsat (UK)',AB:'Arab Satellite Org.',NATO:'NATO'},
 OPS={'+':'operational','-':'non-operational',P:'partially operational',B:'backup',S:'spare',X:'extended mission',D:'decayed','?':'status unknown'},TYP={PAY:'satellite','R/B':'rocket body',DEB:'debris',UNK:'unknown object'},
@@ -379,23 +301,20 @@ function infoHtml(s){const h=hint(s.n),i=S.info[s.id],own=i&&i.OWNER?(OWN[i.OWNE
  else t+=`<br><small>${S.infoP[s.id]?'Catalogue lookup unavailable (offline?) — ':''}purpose is inferred from the name.</small>`;
  return t}
 // ---------- settings ----------
-$('#grp').value=S.group;$('#mel').value=S.minEl;$('#lit').checked=S.litOnly;$('#off').value=S.off;$('#fov').value=S.fov;$('#acr').value=S.acr;$('#aep').value=S.aep;
-$('#acr').onchange=e=>{S.acr=Math.min(250,Math.max(10,+e.target.value||150));localStorage.acr=S.acr;airFetch(true)};
-$('#aep').onchange=e=>{S.aep=e.target.value.trim();localStorage.aep=S.aep;airFetch(true)};
-$('#fov').onchange=e=>{S.fov=Math.min(120,Math.max(30,+e.target.value||70));localStorage.fov=S.fov};
+$('#grp').value=S.group;$('#mel').value=S.minEl;$('#lit').checked=S.litOnly;$('#off').value=S.off;$('#fov').value=S.fov;$('#acr').value=S.acr;$('#acr').onchange=e=>{S.acr=Math.min(250,Math.max(10,+e.target.value||100));localStorage.acr=S.acr;airFetch()};$('#fov').onchange=e=>{S.fov=Math.min(120,Math.max(30,+e.target.value||70));localStorage.fov=S.fov};
 $('#off').onchange=e=>{S.off=+e.target.value||0;localStorage.off=S.off};
 $('#grp').onchange=e=>{S.group=localStorage.group=e.target.value;loadTLE()};
 $('#mel').onchange=e=>{S.minEl=localStorage.minEl=+e.target.value||0};
 $('#lit').onchange=e=>{S.litOnly=e.target.checked;localStorage.lit=S.litOnly?1:0};
 $('#rf').onclick=()=>loadTLE(true);
 $('#ap').onclick=()=>{const a=parseFloat($('#mla').value),b=parseFloat($('#mlo').value);if(isNaN(a)||isNaN(b)||Math.abs(a)>90||Math.abs(b)>180)return alert('Enter valid coordinates');
- S.manual=true;localStorage.manual=1;onCoords(a,b,0,'manual')};
+ S.manual=true;localStorage.manual=1;S.lat=localStorage.lat=a;S.lon=localStorage.lon=b;S.alt=0;setObs();locInfo('manual')};
 $('#gps').onclick=()=>{S.manual=false;localStorage.manual=0;locate()};
 // ---------- start ----------
-if(S.lat!=null){onCoords(S.lat,S.lon,0,S.manual?'manual':'last known')}else locInfo('Locating…');
+if(S.lat!=null){setObs();locInfo(S.manual?'manual':'last known')}else locInfo('');
 lyrBar();airCtl();locate();loadTLE().then(()=>{tick();setInterval(tick,S.sats.length>1500?3000:1000)});
 addEventListener('resize',draw);
 if(ls('compass','1')=='1'){if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)addEventListener('click',()=>{if(!S.compass)setCompass(true)},{once:true,capture:true});else setCompass(true)}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
- <script src="extras.js">
-</script></body></html>
+</script>
+<script src="extras.js"></script></body></html>
