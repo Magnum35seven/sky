@@ -397,4 +397,5 @@ lyrBar();airCtl();locate();loadTLE().then(()=>{tick();setInterval(tick,S.sats.le
 addEventListener('resize',draw);
 if(ls('compass','1')=='1'){if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)addEventListener('click',()=>{if(!S.compass)setCompass(true)},{once:true,capture:true});else setCompass(true)}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+ <script src="extras.js">
 </script></body></html>
