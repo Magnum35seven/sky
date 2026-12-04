@@ -34,7 +34,7 @@ function applyRed(){document.documentElement.classList.toggle('red',cfg.red);$('
 rb.onclick=()=>{cfg.red=!cfg.red;store('xred',cfg.red?1:0);applyRed()};
 
 /* ---------- time slider card (inside Sky tab) ---------- */
-const tc=mk('div','tmcard','<div class="row"><b id="tml">🕒 Now</b><span><button class="chip" id="tmp">▶</button> <button class="chip" id="tm-">−1h</button> <button class="chip" id="tm+">+1h</button> <button class="chip" id="tm0">Now</button></span></div><input type="range" id="tm" min="-1440" max="1440" step="5" value="0" style="margin:8px 0 0">');
+const tc=mk('div','tmcard','<div class="row"><b id="tml">🕒 Now</b><span><button class="chip" id="tmplay">▶</button> <button class="chip" id="tmdn">−1h</button> <button class="chip" id="tmup">+1h</button> <button class="chip" id="tm0">Now</button></span></div><input type="range" id="tm" min="-1440" max="1440" step="5" value="0" style="margin:8px 0 0">');
 tc.className='card';const det=$('#det');det.parentNode.insertBefore(tc,det);
 let playT=null,pend=0;
 const tml=$('#tml'),tm=$('#tm');
@@ -42,10 +42,10 @@ function label(){if(!off){tml.innerHTML='🕒 Now';tc.classList.remove('tt');ret
  tml.innerHTML=`⏱ ${m<0?'−':'+'}${Math.floor(a/60)}h ${a%60}m · ${new Date().toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit'})}`}
 function setOffsetMin(m){off=Math.round(m)*6e4;tm.value=m;S.pass={};S.rs={t:0};label();if(!pend)pend=requestAnimationFrame(()=>{pend=0;tick()})}
 tm.oninput=()=>setOffsetMin(+tm.value);
-$('#tm-').onclick=()=>setOffsetMin(Math.max(-1440,+tm.value-60));$('#tm+').onclick=()=>setOffsetMin(Math.min(1440,+tm.value+60));
+$('#tmdn').onclick=()=>setOffsetMin(Math.max(-1440,+tm.value-60));$('#tmup').onclick=()=>setOffsetMin(Math.min(1440,+tm.value+60));
 $('#tm0').onclick=()=>{stopPlay();setOffsetMin(0)};
-function stopPlay(){clearInterval(playT);playT=null;$('#tmp').textContent='▶'}
-$('#tmp').onclick=()=>{if(playT)return stopPlay();$('#tmp').textContent='⏸';playT=setInterval(()=>{const v=+tm.value+5;if(v>1440)return stopPlay();setOffsetMin(v)},400)};
+function stopPlay(){clearInterval(playT);playT=null;$('#tmplay').textContent='▶'}
+$('#tmplay').onclick=()=>{if(playT)return stopPlay();$('#tmplay').textContent='⏸';playT=setInterval(()=>{const v=+tm.value+5;if(v>1440)return stopPlay();setOffsetMin(v)},400)};
 // keep cache timestamps honest: never refresh orbital data while time-travelling
 if(typeof loadTLE==='function'){const orig=loadTLE;window.loadTLE=async f=>{const o=off;off=0;try{return await orig(f)}finally{off=o}}}
 
